@@ -2,8 +2,10 @@
 
 자치회 임원 선거를 로그인 없이 링크로 진행하는 웹앱입니다. 휴대폰은 1열, PC(900px 이상)는 넓은 2단 화면으로 자동 전환됩니다.
 
-- 라이브: https://dprbals0413-creator.github.io/-/vote/
+- 라이브: **https://sungae-vote.github.io/**
+- 배포 저장소: `sungae-vote/sungae-vote.github.io` (조직 `sungae-vote`, `main` 루트)
 - 소스 원본: `documents/council-vote/` ↔ 이 폴더(배포본)는 같은 내용입니다.
+- 이전 주소 `https://dprbals0413-creator.github.io/-/vote/` 는 새 주소로 자동 이동하는 안내 페이지만 남아 있습니다.
 
 ## 구성
 - `index.html` · `styles.css` · `app.js` · `config.js`
