@@ -871,6 +871,8 @@ a { color: inherit; }
   background: #EEF2F8;
   color: var(--navy);
   letter-spacing: -.01em;
+  white-space: nowrap;
+  flex: none;
 }
 .chip.open { background: #EAF6F0; color: #0E7350; }
 .chip.upcoming { background: #FDF4E3; color: #8A5B00; }
@@ -1199,6 +1201,18 @@ a { color: inherit; }
 }
 .mini-move:active { background: #E3E9F2; }
 .mini-move[disabled] { opacity: .32; pointer-events: none; }
+
+@media (max-width: 520px) {
+  .poster-row {
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-areas: "thumb meta" "acts acts";
+    row-gap: 6px;
+  }
+  .poster-thumb { grid-area: thumb; }
+  .poster-thumb img { width: 56px; height: 72px; }
+  .poster-meta { grid-area: meta; }
+  .poster-acts { grid-area: acts; justify-content: flex-end; }
+}
 
 /* 후보 관리 · 공약 포스터 줄 */
 .cand-poster { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
