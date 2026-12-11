@@ -1092,8 +1092,22 @@ a { color: inherit; }
 }
 
 /* 투표 화면 후보 카드의 공약 포스터 단추 */
-.opt-wrap { margin-top: 10px; }
+.opt-wrap { margin-top: 12px; }
+.opt-wrap:first-child { margin-top: 8px; }
 .opt-wrap .opt { margin-top: 8px; }
+/* 후보 카드와 포스터 단추를 한 덩어리로 보이게 */
+.opt-wrap .poster-strip {
+  margin-top: 0;
+  border-width: 1.5px;
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.opt-wrap .opt {
+  margin-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
 .poster-strip {
   display: flex;
   align-items: center;
