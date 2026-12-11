@@ -86,15 +86,18 @@
     dbError: null,
     settings: null,
     candidates: [],
+    posters: [],
+    postersReady: false,
     ballot: { step: 1, name: "", code: "", picks: {} },
     check: { done: false, found: false, registered: true, at: null, name: "", code: "" },
     lastVote: { at: null },
     already: { at: null },
     roster: [],
     rosterLoaded: false,
-    admin: { authed: false, tab: "settings", results: null, busy: false, editVoter: null },
+    admin: { authed: false, tab: "settings", results: null, busy: false, posterBusy: false, editVoter: null },
     busy: false,
-    channel: null
+    channel: null,
+    publicChannel: null
   };
 
   /* ---------------------------------------------------------
@@ -199,7 +202,11 @@
     link: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M13.5 5.5H18v4.5M18 5.5l-7 7"/><path d="M10 6H6.5a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 6.5 19h10a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>`,
     print: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M7 9V4.5h10V9"/><rect x="4" y="9" width="16" height="7" rx="1.8"/><path d="M7 16h10v4H7z"/></svg>`
+      <path d="M7 9V4.5h10V9"/><rect x="4" y="9" width="16" height="7" rx="1.8"/><path d="M7 16h10v4H7z"/></svg>`,
+    zoom: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="6.4"/><path d="M15.6 15.6L21 21"/><path d="M8.2 11h5.6M11 8.2v5.6"/></svg>`,
+    image: `<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><circle cx="8.6" cy="9.4" r="1.5"/><path d="M4 16.4l4.6-4.2 3.4 3.1 3-2.6 4.5 3.9"/></svg>`
   };
 
   function statusIcon(key) {
@@ -292,6 +299,229 @@
     });
   }
 
+  /* ---------------------------------------------------------
+     포스터 (선거 포스터 · 후보 공약 포스터)
+     이미지는 Supabase Storage 버킷(vote-posters, 공개 읽기)에 둔다.
+     --------------------------------------------------------- */
+  const POSTER_BUCKET = CFG.POSTER_BUCKET || "vote-posters";
+  const POSTER_MAX = { election: 1600, candidate: 1200 };
+  const POSTER_QUALITY = 0.82;
+
+  function posterUrl(path) {
+    const p = String(path || "").trim();
+    if (!p) return "";
+    if (/^https?:\/\//i.test(p)) return p;
+    return `${CFG.SUPABASE_URL}/storage/v1/object/public/${POSTER_BUCKET}/` +
+      p.split("/").map(encodeURIComponent).join("/");
+  }
+
+  async function loadPosters() {
+    try {
+      const { data, error } = await sb.from("vote_posters").select("*")
+        .order("sort_order").order("created_at");
+      if (error) throw error;
+      state.posters = (data || []).slice().sort((a, b) => {
+        if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+        return String(a.created_at).localeCompare(String(b.created_at));
+      });
+      state.postersReady = true;
+    } catch (e) {
+      state.posters = [];
+      state.postersReady = false;   /* 표가 아직 없으면 포스터 없이 그대로 동작 */
+    }
+  }
+
+  /** 파일을 화면에 올릴 수 있는 형태로 읽기 (EXIF 방향 자동) */
+  async function decodeImage(file) {
+    if (window.createImageBitmap) {
+      try {
+        const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+        return { w: bmp.width, h: bmp.height, src: bmp, close: () => { if (bmp.close) bmp.close(); } };
+      } catch (e) { /* 아래 <img> 방식으로 */ }
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((res, rej) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.onerror = () => rej(new Error("이미지를 읽지 못했습니다."));
+        i.src = url;
+      });
+      return {
+        w: img.naturalWidth || img.width,
+        h: img.naturalHeight || img.height,
+        src: img,
+        close: () => URL.revokeObjectURL(url)
+      };
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      throw e;
+    }
+  }
+
+  /** 긴 변을 maxDim까지 줄이고 WebP(불가하면 JPEG)로 다시 저장 */
+  async function encodeImage(file, maxDim) {
+    const img = await decodeImage(file);
+    const sw = img.w || 1, sh = img.h || 1;
+    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    if (ctx.imageSmoothingEnabled !== undefined) ctx.imageSmoothingEnabled = true;
+    if (ctx.imageSmoothingQuality) ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img.src, 0, 0, w, h);
+    img.close();
+    const toBlob = (type) => new Promise((res) => canvas.toBlob(res, type, POSTER_QUALITY));
+    const webp = await toBlob("image/webp");
+    if (webp && webp.size && webp.type === "image/webp") {
+      return { blob: webp, ext: "webp", type: "image/webp", w: w, h: h };
+    }
+    const jpg = await toBlob("image/jpeg");
+    return { blob: jpg, ext: "jpg", type: "image/jpeg", w: w, h: h };
+  }
+
+  async function uploadPosterFile(file, kind) {
+    const out = await encodeImage(file, kind === "candidate" ? POSTER_MAX.candidate : POSTER_MAX.election);
+    if (!out.blob || !out.blob.size) throw new Error("이미지를 변환하지 못했습니다.");
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+    const rand = Math.random().toString(36).slice(2, 8);
+    const path = `${kind}/${stamp}-${d.getTime().toString(36)}-${rand}.${out.ext}`;
+    const { error } = await sb.storage.from(POSTER_BUCKET).upload(path, out.blob, {
+      contentType: out.type, cacheControl: "31536000", upsert: false
+    });
+    if (error) throw error;
+    return { path: path, size: out.blob.size, w: out.w, h: out.h };
+  }
+
+  async function removePosterFile(path) {
+    const p = String(path || "").trim();
+    if (!p) return;
+    try { await sb.storage.from(POSTER_BUCKET).remove([p]); } catch (e) { /* 무시 */ }
+  }
+
+  /** 사진 고르기 (취소하면 빈 배열) */
+  function chooseFiles(multiple) {
+    return new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      if (multiple) input.multiple = true;
+      input.style.position = "fixed";
+      input.style.left = "-9999px";
+      document.body.appendChild(input);
+      let done = false;
+      const finish = (files) => {
+        if (done) return;
+        done = true;
+        input.remove();
+        resolve(files);
+      };
+      input.addEventListener("change", () => {
+        finish(Array.prototype.slice.call(input.files || []));
+      });
+      /* 고르지 않고 닫으면 change 가 오지 않는다 → 창이 돌아온 뒤 비어 있으면 취소로 본다 */
+      window.addEventListener("focus", () => {
+        setTimeout(() => {
+          if (done) return;
+          if (!(input.files || []).length) finish([]);
+        }, 1600);
+      }, { once: true });
+      input.click();
+    });
+  }
+
+  /* ---------- 포스터 크게 보기 (라이트박스) ---------- */
+  let lbEl = null, lbItems = [], lbIndex = 0;
+
+  function electionPosterItems() {
+    return (state.posters || []).map((p) => ({
+      src: posterUrl(p.storage_path),
+      title: p.title || ""
+    }));
+  }
+
+  function candidatePosterItems(cand) {
+    if (!cand) return [];
+    return (state.candidates || [])
+      .filter((x) => x.position === cand.position && x.poster_path)
+      .map((x) => ({ src: posterUrl(x.poster_path), title: `${x.position} · ${x.name} 공약 포스터` }));
+  }
+
+  function openPoster(kind, id) {
+    if (kind === "election") {
+      const items = electionPosterItems();
+      const idx = Math.max(0, (state.posters || []).findIndex((p) => p.id === id));
+      if (items.length) openLightbox(items, idx);
+      return;
+    }
+    const cand = (state.candidates || []).find((c) => c.id === id);
+    if (!cand || !cand.poster_path) return;
+    const items = candidatePosterItems(cand);
+    const list = (state.candidates || []).filter((x) => x.position === cand.position && x.poster_path);
+    const idx = Math.max(0, list.findIndex((x) => x.id === id));
+    openLightbox(items, idx);
+  }
+
+  function closeLightbox() {
+    if (lbEl) { lbEl.remove(); lbEl = null; }
+    document.body.classList.remove("lb-open");
+  }
+
+  function paintLightbox() {
+    if (!lbEl) return;
+    const it = lbItems[lbIndex] || {};
+    const img = lbEl.querySelector(".lb-img");
+    if (img) { img.src = it.src || ""; img.alt = it.title || "포스터"; }
+    const cap = lbEl.querySelector(".lb-cap");
+    if (cap) {
+      cap.textContent = it.title || "";
+      cap.style.display = it.title ? "" : "none";
+    }
+    const cnt = lbEl.querySelector(".lb-count");
+    if (cnt) cnt.textContent = `${lbIndex + 1} / ${lbItems.length}`;
+  }
+
+  function openLightbox(items, index) {
+    if (!items || !items.length) return;
+    closeLightbox();
+    lbItems = items;
+    lbIndex = Math.max(0, Math.min(index || 0, items.length - 1));
+    const el = document.createElement("div");
+    el.className = "lb";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    el.innerHTML = `
+      <button class="lb-btn lb-close" data-lb="close" aria-label="닫기">✕</button>
+      ${items.length > 1 ? `<button class="lb-btn lb-prev" data-lb="prev" aria-label="이전 포스터">‹</button>` : ""}
+      <figure class="lb-figure">
+        <img class="lb-img" alt="">
+        <figcaption class="lb-cap"></figcaption>
+      </figure>
+      ${items.length > 1 ? `<button class="lb-btn lb-next" data-lb="next" aria-label="다음 포스터">›</button>` : ""}
+      ${items.length > 1 ? `<div class="lb-count"></div>` : ""}
+      <p class="lb-hint">바깥을 누르거나 ESC 로 닫습니다.</p>`;
+    document.body.appendChild(el);
+    document.body.classList.add("lb-open");
+    lbEl = el;
+    paintLightbox();
+    el.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-lb]");
+      if (btn) {
+        const a = btn.getAttribute("data-lb");
+        if (a === "close") closeLightbox();
+        else if (a === "prev") { lbIndex = (lbIndex - 1 + lbItems.length) % lbItems.length; paintLightbox(); }
+        else if (a === "next") { lbIndex = (lbIndex + 1) % lbItems.length; paintLightbox(); }
+        return;
+      }
+      if (ev.target === el || ev.target.classList.contains("lb-figure")) closeLightbox();
+    });
+  }
+
   async function loadRoster() {
     const { data, error } = await sb.from("vote_allowed_voters")
       .select("id,name,voter_hash,voter_number,created_at").order("created_at");
@@ -336,6 +566,10 @@
       state.dbError = isMissingTable(err)
         ? { missing: true, message: "선거 데이터베이스가 아직 준비되지 않았습니다." }
         : { message: (err && err.message) || "데이터를 불러오지 못했습니다." };
+    }
+    if (!state.dbError) {
+      await loadPosters();
+      subscribePublic();
     }
     state.loading = false;
     if (state.settings && state.settings.results_public) {
@@ -432,9 +666,11 @@
       [T("sec_label"), T("sec_value")]
     ];
     const canVote = s.status === "open";
+    const posters = state.posters || [];
 
     return `${topbarHome()}
     <main class="main">
+      <div class="home-top${posters.length ? " has-posters" : ""}">
       <section class="hero">
         <div class="hero-head">
           <div class="hero-badge">${ICON.seal}</div>
@@ -456,6 +692,8 @@
               : "투표가 마감되었습니다. 참여 여부는 ‘투표 완료 확인’에서 볼 수 있습니다."}</p>
         </div>
       </section>
+      ${renderPosterPanel()}
+      </div>
       ${renderPublicResults()}
       <div class="home-notes">
         <p>${TH("home_foot1")}</p>
@@ -466,6 +704,26 @@
         <div class="copy">${esc(T("footer_org"))}</div>
       </div>
     </main>`;
+  }
+
+  function renderPosterPanel() {
+    const list = state.posters || [];
+    if (!list.length) return "";
+    return `<section class="card poster-panel">
+      <div class="admin-head">
+        <div>
+          <h3 class="card-title">선거 포스터</h3>
+          <p class="card-sub">누르면 크게 볼 수 있습니다.</p>
+        </div>
+        <span class="chip">${list.length}장</span>
+      </div>
+      <div class="poster-grid">
+        ${list.map((p) => `<button class="poster-item" data-a="poster-open" data-kind="election" data-id="${esc(p.id)}">
+          <span class="poster-frame"><img src="${esc(posterUrl(p.storage_path))}" alt="${esc(p.title || "선거 포스터")}" loading="lazy" decoding="async"></span>
+          ${p.title ? `<span class="poster-title">${esc(p.title)}</span>` : ""}
+        </button>`).join("")}
+      </div>
+    </section>`;
   }
 
   function renderPublicResults() {
@@ -807,6 +1065,16 @@
   }
 
   /* ---------- 투표 ---------- */
+  function candidatePosterStrip(c) {
+    if (!c || !c.poster_path) return "";
+    return `<button class="poster-strip" data-a="poster-open" data-kind="cand" data-id="${esc(c.id)}"
+      aria-label="${esc(c.name)} 공약 포스터 크게 보기">
+      <img src="${esc(posterUrl(c.poster_path))}" alt="" loading="lazy" decoding="async">
+      <span class="strip-txt"><b>공약 포스터</b><span>${esc(c.name)} · 눌러서 크게 보기</span></span>
+      <span class="strip-zoom">${ICON.zoom}</span>
+    </button>`;
+  }
+
   function renderVote() {
     const step = state.ballot.step;
     const steps = `<div class="steps">
@@ -863,17 +1131,21 @@
               <span class="yn-name">${esc(subject ? subject.name : pos + " 선출")}</span>
               ${subject && subject.bio ? `<span class="yn-bio">${esc(subject.bio)}</span>` : ""}
             </div>
+            ${candidatePosterStrip(subject)}
             <div class="seg" role="group" aria-label="${esc(pos)} 찬성·반대·기권">${seg}</div>
           </div>
         </div>`;
       }
 
-      const opts = cands.map((c) => `<button class="opt ${picked && picked.candidate_id === c.id ? "chosen" : ""}"
-          data-a="pick" data-pos="${esc(pos)}" data-cid="${esc(c.id)}" data-choice="candidate">
-          <span class="dot">${ICON.check}</span>
-          <span class="txt"><span class="nm">${esc(c.name)}</span>
-          ${c.bio ? `<span class="bio">${esc(c.bio)}</span>` : ""}</span>
-        </button>`).join("");
+      const opts = cands.map((c) => `<div class="opt-wrap">
+          ${candidatePosterStrip(c)}
+          <button class="opt ${picked && picked.candidate_id === c.id ? "chosen" : ""}"
+            data-a="pick" data-pos="${esc(pos)}" data-cid="${esc(c.id)}" data-choice="candidate">
+            <span class="dot">${ICON.check}</span>
+            <span class="txt"><span class="nm">${esc(c.name)}</span>
+            ${c.bio ? `<span class="bio">${esc(c.bio)}</span>` : ""}</span>
+          </button>
+        </div>`).join("");
       const abstain = `<button class="opt abstain ${picked && picked.choice === "abstain" ? "chosen" : ""}"
           data-a="pick" data-pos="${esc(pos)}" data-cid="" data-choice="abstain">
           <span class="dot">${ICON.check}</span>
@@ -1039,6 +1311,7 @@
     const st = STATUS[s.status];
     const tabs = [
       ["settings", "선거 설정"],
+      ["posters", "포스터"],
       ["voters", "유권자 명단"],
       ["candidates", "후보·방식"],
       ["texts", "화면 편집"],
@@ -1047,6 +1320,7 @@
     ];
     let body = "";
     if (state.admin.tab === "settings") body = adminSettings();
+    else if (state.admin.tab === "posters") body = adminPosters();
     else if (state.admin.tab === "voters") body = adminVoters();
     else if (state.admin.tab === "candidates") body = adminCandidates();
     else if (state.admin.tab === "texts") body = adminTexts();
@@ -1199,6 +1473,15 @@
             <div class="inputs">
               <input class="input" data-cand-name="${esc(c.id)}" value="${esc(c.name)}" aria-label="${esc(pos)} 후보 이름">
               <input class="input bio" data-cand-bio="${esc(c.id)}" value="${esc(c.bio)}" placeholder="소개 (선택)" aria-label="${esc(pos)} 후보 소개">
+              <div class="cand-poster">
+                ${c.poster_path
+                  ? `<button class="cand-poster-thumb" data-a="poster-open" data-kind="cand" data-id="${esc(c.id)}" aria-label="${esc(c.name)} 포스터 크게 보기">
+                       <img src="${esc(posterUrl(c.poster_path))}" alt="" loading="lazy" decoding="async">
+                     </button>
+                     <button class="mini-fill" data-a="cand-poster" data-id="${esc(c.id)}">포스터 바꾸기</button>
+                     <button class="mini-del" data-a="cand-poster-del" data-id="${esc(c.id)}" aria-label="${esc(c.name)} 포스터 삭제">${ICON.trash}</button>`
+                  : `<button class="mini-fill" data-a="cand-poster" data-id="${esc(c.id)}">${ICON.image} 공약 포스터 올리기</button>`}
+              </div>
             </div>
             <button class="mini-del" data-a="cand-del" data-id="${esc(c.id)}" aria-label="삭제">${ICON.trash}</button>
           </div>`).join("")}
@@ -1217,6 +1500,152 @@
       </div>
       <p class="admin-tip">직책 옆 <b>포함 / 제외</b>로 이번 선거에 뽑을 직책만 남길 수 있습니다(최소 1개). ‘찬성 · 반대 · 기권’ 방식에서는 그 직책의 첫 번째 후보가 찬반 대상이 됩니다. 샘플 초기화는 후보를 모두 지우고 직책별 예시 후보 1명으로 되돌립니다.</p>
     </section>`;
+  }
+
+  function adminPosters() {
+    const list = state.posters || [];
+    const busy = state.admin.busy;
+    return `<section class="card" style="margin-top:0">
+      <div class="admin-head">
+        <div>
+          <h3 class="card-title">선거 포스터</h3>
+          <p class="card-sub">첫 화면에 이 순서대로 보입니다. 여러 장을 한 번에 올릴 수 있습니다.</p>
+        </div>
+        <span class="chip">${list.length}장</span>
+      </div>
+      <div class="export-row" style="margin-top:14px">
+        <button class="btn btn-primary" data-a="poster-add" ${busy ? "disabled" : ""}>${busy ? "올리는 중…" : "포스터 올리기"}</button>
+      </div>
+      ${list.length
+        ? `<div class="admin-poster-list">${list.map((p, i) => adminPosterRow(p, i, list.length)).join("")}</div>`
+        : `<p class="admin-tip">아직 올린 포스터가 없습니다. 올리기 전에는 첫 화면에 포스터 칸이 나타나지 않습니다.</p>`}
+      <p class="admin-tip">사진은 올릴 때 긴 변 ${POSTER_MAX.election}px로 줄여 WebP로 저장합니다. 세로·가로 사진 모두 그대로 보입니다. 제목을 고치면 입력칸 밖을 누를 때 저장됩니다.</p>
+    </section>
+    <section class="card">
+      <h3 class="card-title">후보별 공약 포스터</h3>
+      <p class="card-sub">‘후보·방식’ 탭에서 후보마다 포스터를 올리고 바꿀 수 있습니다. 투표 화면의 후보 카드에 ‘공약 포스터’ 단추가 붙습니다.</p>
+      <div style="margin-top:14px">
+        <button class="btn btn-ghost" data-a="admin-tab" data-tab="candidates">후보·방식으로 이동</button>
+      </div>
+    </section>`;
+  }
+
+  function adminPosterRow(p, i, total) {
+    return `<div class="poster-row">
+      <button class="poster-thumb" data-a="poster-open" data-kind="election" data-id="${esc(p.id)}" aria-label="포스터 크게 보기">
+        <img src="${esc(posterUrl(p.storage_path))}" alt="" loading="lazy" decoding="async">
+      </button>
+      <div class="poster-meta">
+        <input class="input" data-poster-title="${esc(p.id)}" value="${esc(p.title || "")}" placeholder="포스터 제목 (선택)" aria-label="포스터 제목">
+        <div class="poster-sub">${i + 1} / ${total}번째</div>
+      </div>
+      <div class="poster-acts">
+        <button class="mini-move" data-a="poster-up" data-id="${esc(p.id)}" ${i === 0 ? "disabled" : ""} aria-label="위로">↑</button>
+        <button class="mini-move" data-a="poster-down" data-id="${esc(p.id)}" ${i === total - 1 ? "disabled" : ""} aria-label="아래로">↓</button>
+        <button class="mini-del" data-a="poster-del" data-id="${esc(p.id)}" aria-label="포스터 삭제">${ICON.trash}</button>
+      </div>
+    </div>`;
+  }
+
+  async function addElectionPosters() {
+    if (state.admin.busy) return;
+    const files = await chooseFiles(true);
+    if (!files.length) return;
+    state.admin.busy = true;
+    render();
+    let added = 0, failed = 0;
+    let order = (state.posters || []).reduce((m, p) => Math.max(m, Number(p.sort_order) || 0), 0);
+    for (const f of files) {
+      try {
+        const up = await uploadPosterFile(f, "election");
+        order += 1;
+        const { error } = await sb.from("vote_posters").insert({
+          title: "", storage_path: up.path, sort_order: order
+        });
+        if (error) { await removePosterFile(up.path); failed++; }
+        else added++;
+      } catch (e) {
+        failed++;
+      }
+    }
+    state.admin.busy = false;
+    await loadPosters();
+    render();
+    if (!added && failed) toast("포스터를 올리지 못했습니다. 다른 사진으로 다시 해 보세요.");
+    else if (failed) toast(`${added}장 올렸고 ${failed}장은 실패했습니다.`);
+    else toast(`${added}장의 포스터를 올렸습니다.`);
+  }
+
+  async function deleteElectionPoster(id) {
+    const p = (state.posters || []).find((x) => x.id === id);
+    if (!p) return;
+    if (!window.confirm("이 포스터를 지울까요? 첫 화면에서 바로 사라집니다.")) return;
+    const { error } = await sb.from("vote_posters").delete().eq("id", id);
+    if (error) { toast("포스터를 지우지 못했습니다."); return; }
+    await removePosterFile(p.storage_path);
+    await loadPosters();
+    render();
+    toast("포스터를 지웠습니다.");
+  }
+
+  async function movePoster(id, dir) {
+    const list = (state.posters || []).slice();
+    const i = list.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+    state.posters = list.map((p, k) => Object.assign({}, p, { sort_order: k }));
+    render();
+    const res = await Promise.all(state.posters.map((p) =>
+      sb.from("vote_posters").update({ sort_order: p.sort_order }).eq("id", p.id)));
+    if (res.some((r) => r.error)) toast("순서를 저장하지 못했습니다.");
+    await loadPosters();
+    render();
+  }
+
+  async function savePosterTitle(id, value) {
+    const title = String(value || "").trim();
+    const cur = (state.posters || []).find((x) => x.id === id);
+    if (cur && (cur.title || "") === title) return;
+    const { error } = await sb.from("vote_posters").update({ title: title }).eq("id", id);
+    if (error) { toast("제목을 저장하지 못했습니다."); return; }
+    if (cur) cur.title = title;
+    if (state.view === "home") render();
+    toast("포스터 제목을 저장했습니다.");
+  }
+
+  async function setCandidatePoster(id) {
+    if (state.admin.busy) return;
+    const c = (state.candidates || []).find((x) => x.id === id);
+    if (!c) return;
+    const files = await chooseFiles(false);
+    if (!files.length) return;
+    state.admin.busy = true;
+    render();
+    try {
+      const up = await uploadPosterFile(files[0], "candidate");
+      const { error } = await sb.from("vote_candidates").update({ poster_path: up.path }).eq("id", id);
+      if (error) { await removePosterFile(up.path); throw error; }
+      if (c.poster_path) await removePosterFile(c.poster_path);
+      await loadCandidates();
+      toast(`${c.name} 후보 포스터를 올렸습니다.`);
+    } catch (e) {
+      toast("포스터를 올리지 못했습니다. 다른 사진으로 다시 해 보세요.");
+    }
+    state.admin.busy = false;
+    render();
+  }
+
+  async function clearCandidatePoster(id) {
+    const c = (state.candidates || []).find((x) => x.id === id);
+    if (!c || !c.poster_path) return;
+    if (!window.confirm(`${c.name} 후보의 포스터를 지울까요?`)) return;
+    const { error } = await sb.from("vote_candidates").update({ poster_path: "" }).eq("id", id);
+    if (error) { toast("지우지 못했습니다."); return; }
+    await removePosterFile(c.poster_path);
+    await loadCandidates();
+    render();
+    toast("포스터를 지웠습니다.");
   }
 
   function adminTexts() {
@@ -1918,6 +2347,13 @@
       case "voter-cancel": state.admin.editVoter = null; render(); break;
       case "texts-save": saveTexts(); break;
       case "texts-reset": resetTexts(); break;
+      case "poster-open": openPoster(el.getAttribute("data-kind"), el.getAttribute("data-id")); break;
+      case "poster-add": addElectionPosters(); break;
+      case "poster-del": deleteElectionPoster(el.getAttribute("data-id")); break;
+      case "poster-up": movePoster(el.getAttribute("data-id"), -1); break;
+      case "poster-down": movePoster(el.getAttribute("data-id"), 1); break;
+      case "cand-poster": setCandidatePoster(el.getAttribute("data-id")); break;
+      case "cand-poster-del": clearCandidatePoster(el.getAttribute("data-id")); break;
       case "voter-copy": copyRoster(); break;
       case "sample-reset": resetSamples(); break;
       case "votes-clear": clearVotes(); break;
@@ -1937,11 +2373,68 @@
     }
   });
 
+  /* 포스터 제목 입력칸: 입력을 마치면 저장 */
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (!t || !t.getAttribute) return;
+    const id = t.getAttribute("data-poster-title");
+    if (id) savePosterTitle(id, t.value);
+  });
+
+  /* 다른 기기에서 바뀐 설정·후보·포스터를 보고 있는 화면에 반영 */
+  function subscribePublic() {
+    if (state.publicChannel) return;
+    try {
+      state.publicChannel = sb.channel("vote-public")
+        .on("postgres_changes", { event: "*", schema: "public", table: "vote_settings" }, onDataChange)
+        .on("postgres_changes", { event: "*", schema: "public", table: "vote_candidates" }, onDataChange)
+        .on("postgres_changes", { event: "*", schema: "public", table: "vote_posters" }, onDataChange)
+        .subscribe();
+    } catch (e) { /* 실시간 미지원 시 화면을 다시 열면 반영됩니다 */ }
+  }
+
+  let dataTimer = null;
+  function onDataChange() {
+    clearTimeout(dataTimer);
+    dataTimer = setTimeout(async () => {
+      try {
+        await loadSettings();
+        await loadCandidates();
+        await loadPosters();
+      } catch (e) { return; }
+      const ae = document.activeElement;
+      const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+      if (typing) return;
+      if (state.view === "home") render();
+      else if (state.view === "admin" && state.admin.tab === "posters") render();
+    }, 400);
+  }
+
+  /* 화면으로 돌아오면 최신 포스터·설정을 다시 읽음 */
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (state.view !== "home" || state.loading) return;
+    Promise.all([
+      loadSettings().catch(() => {}),
+      loadCandidates().catch(() => {}),
+      loadPosters()
+    ]).then(() => { if (state.view === "home") render(); });
+  });
+
   window.addEventListener("resize", () => {
     if (state.view === "notice") fitNotice();
   });
 
   document.addEventListener("keydown", (e) => {
+    if (lbEl) {
+      if (e.key === "Escape") { e.preventDefault(); closeLightbox(); return; }
+      if (lbItems.length > 1 && e.key === "ArrowLeft") {
+        e.preventDefault(); lbIndex = (lbIndex - 1 + lbItems.length) % lbItems.length; paintLightbox(); return;
+      }
+      if (lbItems.length > 1 && e.key === "ArrowRight") {
+        e.preventDefault(); lbIndex = (lbIndex + 1) % lbItems.length; paintLightbox(); return;
+      }
+    }
     if (e.key !== "Enter") return;
     if (e.target && e.target.id === "pin") { e.preventDefault(); adminLogin(); }
     else if (e.target && (e.target.id === "v-code")) { e.preventDefault(); stepNext(); }

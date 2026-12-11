@@ -1047,13 +1047,250 @@ a { color: inherit; }
 .err-box b { display: block; margin-bottom: 4px; font-size: 13.5px; }
 
 /* =========================================================
-   PC 모드 (900px 이상) — 자동 적용
+   포스터 (2026-12-11 추가)
    ========================================================= */
-@media (min-width: 900px) {
+.home-top { display: block; }
+
+.poster-panel { margin-top: 14px; }
+.poster-panel .admin-head { margin-bottom: 12px; }
+.poster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 10px;
+}
+.poster-item {
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  transition: transform .12s, box-shadow .12s;
+}
+.poster-item:active { transform: scale(.99); }
+.poster-frame { display: block; background: #E9EEF5; padding: 6px; }
+.poster-item img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: contain;
+  background: #fff;
+}
+.poster-title {
+  display: block;
+  padding: 9px 11px 11px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -.02em;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 투표 화면 후보 카드의 공약 포스터 단추 */
+.opt-wrap { margin-top: 10px; }
+.opt-wrap .opt { margin-top: 8px; }
+.poster-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 12px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #F7F9FC;
+  text-align: left;
+}
+.poster-strip:active { background: #EDF2F8; }
+.poster-strip img {
+  flex: none;
+  width: 56px;
+  height: 72px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: top center;
+  background: #E4EAF2;
+}
+.poster-strip .strip-txt { min-width: 0; display: block; }
+.poster-strip .strip-txt b {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--navy);
+  letter-spacing: -.02em;
+}
+.poster-strip .strip-txt span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: -.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poster-strip .strip-zoom {
+  margin-left: auto;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--navy);
+}
+.poster-strip .strip-zoom svg { width: 18px; height: 18px; }
+
+/* 관리자 · 포스터 목록 */
+.admin-poster-list { margin-top: 14px; }
+.poster-row {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.poster-row:first-child { border-top: 0; }
+.poster-thumb {
+  padding: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #F2F5F9;
+}
+.poster-thumb img {
+  display: block;
+  width: 62px;
+  height: 80px;
+  object-fit: cover;
+  object-position: top center;
+}
+.poster-meta { min-width: 0; }
+.poster-meta .input { height: 42px; font-size: 14px; }
+.poster-sub { margin-top: 5px; font-size: 11.5px; color: var(--muted); letter-spacing: -.01em; }
+.poster-acts { display: flex; gap: 6px; align-items: center; }
+.mini-move {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: #F1F4F9;
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 800;
+}
+.mini-move:active { background: #E3E9F2; }
+.mini-move[disabled] { opacity: .32; pointer-events: none; }
+
+/* 후보 관리 · 공약 포스터 줄 */
+.cand-poster { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cand-poster-thumb {
+  padding: 0;
+  width: 46px;
+  height: 58px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: #F2F5F9;
+}
+.cand-poster-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.cand-poster .mini-fill { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 포스터 크게 보기 (라이트박스) */
+body.lb-open { overflow: hidden; }
+.lb {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(8, 18, 33, .93);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.lb-figure {
+  margin: 0;
+  max-width: min(100%, 920px);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.lb-img {
+  max-width: 100%;
+  max-height: 80vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #0B1B30;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45);
+}
+.lb-cap {
+  margin: 0;
+  color: #EAF0F8;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  text-align: center;
+  word-break: keep-all;
+}
+.lb-btn {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(255, 255, 255, .14);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  font-size: 18px;
+  font-weight: 800;
+}
+.lb-btn:active { background: rgba(255, 255, 255, .28); }
+.lb-btn svg { width: 20px; height: 20px; }
+.lb-close { top: 14px; right: 14px; }
+.lb-prev { left: 12px; top: 50%; transform: translateY(-50%); font-size: 26px; }
+.lb-next { right: 12px; top: 50%; transform: translateY(-50%); font-size: 26px; }
+.lb-count {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: rgba(255, 255, 255, .74);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.lb-hint {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  color: rgba(255, 255, 255, .48);
+  font-size: 11.5px;
+}
+
+/* =========================================================
+   PC 모드 — 넓은 화면 또는 마우스가 있는 컴퓨터에서 자동 적용
+   (버튼 없이 화면·입력 장치로만 판별)
+   ========================================================= */
+@media (min-width: 768px), (hover: hover) and (pointer: fine) and (min-width: 660px) {
   body { background: #EDF0F5; }
 
   .app {
     max-width: 1040px;
+    width: min(1040px, calc(100% - 40px));
     margin: 28px auto 56px;
     min-height: calc(100vh - 84px);
     border-radius: 24px;
@@ -1079,7 +1316,7 @@ a { color: inherit; }
     justify-content: center;
     padding: 44px 38px;
   }
-  .hero-title { font-size: 33px; }
+  .hero-title { font-size: clamp(25px, 2.6vw, 33px); }
   .hero-org { margin-top: 20px; }
   .hero-head .status-pill { align-self: flex-start; }
   .hero-info { grid-area: info; align-self: start; }
@@ -1088,6 +1325,24 @@ a { color: inherit; }
   .info-row .k { margin-bottom: 4px; font-size: 12.5px; }
   .info-row .v { font-size: 16px; }
   .hero-note { margin-left: 0; text-align: left; }
+
+  /* 포스터가 있으면 좌: 선거 정보 / 우: 포스터 */
+  .home-top.has-posters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr);
+    gap: 22px;
+    align-items: start;
+  }
+  .home-top.has-posters .hero { display: block; }
+  .home-top.has-posters .hero-head { padding: 30px 30px 26px; }
+  .home-top.has-posters .hero-title { font-size: clamp(23px, 2.1vw, 29px); }
+  .home-top.has-posters .info-row { padding: 12px 30px; }
+  .home-top.has-posters .hero-actions { padding: 6px 30px 28px; }
+  .home-top.has-posters .poster-panel { margin-top: 0; }
+  .home-top.has-posters .poster-grid { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+  .poster-panel { margin-top: 0; }
+  .poster-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .lb-img { max-height: 84vh; }
 
   /* 투표·후보 카드 2열 */
   .pos-grid {
