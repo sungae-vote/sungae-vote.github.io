@@ -26,6 +26,13 @@
     { k: "admin_link", g: "공통", label: "관리자 링크 이름", def: "선거관리위원회 관리" },
     { k: "footer_org", g: "공통", label: "하단 위원회 문구", def: "2027년 자치회 선거관리위원회" },
 
+    { k: "intro_on", g: "첫 접속 안내 창", label: "첫 접속 때 선출 안내 창 띄우기", toggle: true, def: "1",
+      hint: "켜면 첫 화면에 선출 안내 창이 한 번 뜹니다. 확인을 누르면 그 탭에서는 다시 뜨지 않고, 새 탭·새 접속에서는 다시 뜹니다." },
+    { k: "intro_title", g: "첫 접속 안내 창", label: "안내 창 제목", def: "선출 안내" },
+    { k: "intro_body", g: "첫 접속 안내 창", label: "안내 본문 (줄바꿈 가능)", multi: true,
+      def: "선거관리위원회에 사전 등록된 선거인만 투표할 수 있습니다.\n한 사람이 한 번만, 1인 1표로 참여합니다.\n선택한 내용은 무기명으로 따로 저장되어 누구도 확인할 수 없습니다." },
+    { k: "intro_btn", g: "첫 접속 안내 창", label: "확인 버튼 문구", def: "확인" },
+
     { k: "vote_btn", g: "첫 화면", label: "투표하기 버튼", def: "투표하기" },
     { k: "home_note", g: "첫 화면", label: "투표 안내 문구 (줄바꿈 가능)", multi: true,
       def: "선거관리위원회에 등록된 선거인이 이름과 번호로 본인 확인 후 투표합니다.\n선택한 내용은 참여 기록과 분리해 저장됩니다." },
@@ -523,6 +530,89 @@
     });
   }
 
+  /* ---------- 첫 접속 선출 안내 창 ---------- */
+  const INTRO_KEY = "vote2027_intro_seen";
+  let introEl = null;
+
+  function introSeen() {
+    try { return window.sessionStorage.getItem(INTRO_KEY) === "1"; } catch (e) { return false; }
+  }
+  function markIntroSeen() {
+    try { window.sessionStorage.setItem(INTRO_KEY, "1"); } catch (e) { /* 저장 못 해도 이번 화면은 닫힘 */ }
+  }
+  /** 관리자 화면 편집의 ‘띄우기’ 스위치 (기본 켜짐) */
+  function introEnabled() { return T0("intro_on") !== "0"; }
+
+  /** ‘2026년 12월 12일 10:00 ~ 10:20’ 처럼 표시 */
+  function introPeriod() {
+    const s = state.settings || {};
+    if (!s.start_at && !s.end_at) return "미정";
+    if (!s.end_at) return fmtKST(s.start_at);
+    if (!s.start_at) return fmtKST(s.end_at) + "까지";
+    const dayOf = (iso) => fmtKST(iso, false);
+    const timeOf = (iso) => {
+      const t = fmtKST(iso);
+      return t.slice(t.lastIndexOf(" ") + 1);
+    };
+    return dayOf(s.start_at) === dayOf(s.end_at)
+      ? `${dayOf(s.start_at)} ${timeOf(s.start_at)} ~ ${timeOf(s.end_at)}`
+      : `${fmtKST(s.start_at)} ~ ${fmtKST(s.end_at)}`;
+  }
+
+  function showIntro() {
+    if (introEl || !state.settings) return;
+    const s = state.settings;
+    const st = STATUS[s.status] || STATUS.upcoming;
+    const active = activePositions();
+    const el = document.createElement("div");
+    el.className = "intro";
+    el.setAttribute("role", "dialog");
+    el.setAttribute("aria-modal", "true");
+    el.setAttribute("aria-labelledby", "intro-title");
+    el.innerHTML = `
+      <div class="intro-card">
+        <div class="intro-head">
+          <div class="intro-badge">${ICON.seal}</div>
+          <p class="intro-org">${esc(s.committee_label)}</p>
+          <h2 class="intro-title" id="intro-title">${esc(T("intro_title"))}</h2>
+          <span class="status-pill is-${st.cls}">${statusIcon(s.status)}${st.label}</span>
+        </div>
+        <div class="intro-scroll">
+          <div class="intro-info">
+            <div class="info-row"><div class="k">선거명</div><div class="v">${esc(s.election_title).replace(/\n/g, "<br>")}</div></div>
+            <div class="info-row"><div class="k">투표 일시</div><div class="v">${esc(introPeriod())}</div></div>
+            <div class="info-row"><div class="k">선출 직책</div><div class="v">${esc(active.length ? active.join(" · ") : "선출 직책 없음")}</div></div>
+          </div>
+          <div class="intro-body">${TH("intro_body")}</div>
+        </div>
+        <div class="intro-foot">
+          <button class="btn btn-primary" data-intro="ok">${esc(T("intro_btn"))}</button>
+        </div>
+      </div>`;
+    document.body.appendChild(el);
+    document.body.classList.add("intro-open");
+    introEl = el;
+    const ok = el.querySelector('[data-intro="ok"]');
+    if (ok) setTimeout(() => { try { ok.focus({ preventScroll: true }); } catch (e) { ok.focus(); } }, 80);
+    el.addEventListener("click", (ev) => {
+      if (ev.target.closest('[data-intro="ok"]')) closeIntro();
+    });
+  }
+
+  function closeIntro() {
+    if (introEl) { introEl.remove(); introEl = null; }
+    document.body.classList.remove("intro-open");
+    markIntroSeen();
+  }
+
+  /** 첫 화면이 준비되면 한 번만 띄움 (탭 세션 동안은 다시 띄우지 않음) */
+  function maybeShowIntro() {
+    if (introEl || state.loading || state.dbError) return;
+    if (!state.settings || state.view !== "home") return;
+    if (introSeen() || !introEnabled()) return;
+    showIntro();
+  }
+
   async function loadRoster() {
     const { data, error } = await sb.from("vote_allowed_voters")
       .select("id,name,voter_hash,voter_number,created_at").order("created_at");
@@ -577,6 +667,7 @@
       await refreshResults();
     }
     render();
+    maybeShowIntro();
   }
 
   /* ---------------------------------------------------------
@@ -1657,7 +1748,14 @@
       <p class="card-sub">투표자가 보는 화면의 문구를 직접 고칩니다. 비워 두면 기본 문구가 나옵니다. 줄바꿈은 그대로 반영됩니다.</p>
       ${groups.map((g) => `<div class="texts-group">
         <h4 class="texts-head">${esc(g)}</h4>
-        ${TEXT_DEFS.filter((d) => d.g === g).map((d) => `<div class="field">
+        ${TEXT_DEFS.filter((d) => d.g === g).map((d) => d.toggle ? `<div class="field">
+          <div class="switch-row" style="border-top:0;padding:0">
+            <div><div class="t">${esc(d.label)}</div>${d.hint ? `<div class="d">${esc(d.hint)}</div>` : ""}</div>
+            <button class="switch ${T0(d.k) !== "0" ? "on" : ""}" id="t-${d.k}" role="switch"
+              aria-checked="${T0(d.k) !== "0" ? "true" : "false"}" aria-label="${esc(d.label)}"
+              data-a="texts-switch" data-key="${d.k}"></button>
+          </div>
+        </div>` : `<div class="field">
           <label for="t-${d.k}">${esc(d.label)}</label>
           ${d.multi
             ? `<textarea class="input textarea" id="t-${d.k}" rows="3" placeholder="${esc(d.def)}">${esc(T0(d.k))}</textarea>`
@@ -1677,6 +1775,11 @@
     TEXT_DEFS.forEach((d) => {
       const el = document.getElementById("t-" + d.k);
       if (!el) return;
+      if (d.toggle) {                        /* 켜짐이 기본값 → 끌 때만 저장 */
+        if (el.getAttribute("aria-checked") === "true") return;
+        next[d.k] = "0";
+        return;
+      }
       let v = String(el.value == null ? "" : el.value).replace(/\r/g, "").trim();
       if (!v) return;                       /* 비우면 기본값 */
       if (v === String(d.def).trim()) return;/* 기본값과 같으면 저장 안 함 */
@@ -2347,6 +2450,12 @@
       case "voter-save": saveVoterEdit(el.getAttribute("data-id")); break;
       case "voter-cancel": state.admin.editVoter = null; render(); break;
       case "texts-save": saveTexts(); break;
+      case "texts-switch": {
+        const on = el.getAttribute("aria-checked") === "true";
+        el.setAttribute("aria-checked", on ? "false" : "true");
+        el.classList.toggle("on", !on);
+        break;
+      }
       case "texts-reset": resetTexts(); break;
       case "poster-open": openPoster(el.getAttribute("data-kind"), el.getAttribute("data-id")); break;
       case "poster-add": addElectionPosters(); break;
@@ -2427,6 +2536,14 @@
   });
 
   document.addEventListener("keydown", (e) => {
+    if (introEl) {
+      if (e.key === "Escape") { e.preventDefault(); closeIntro(); return; }
+      if (e.key === "Tab") {
+        const ok = introEl.querySelector('[data-intro="ok"]');
+        if (ok) { e.preventDefault(); ok.focus(); }
+        return;
+      }
+    }
     if (lbEl) {
       if (e.key === "Escape") { e.preventDefault(); closeLightbox(); return; }
       if (lbItems.length > 1 && e.key === "ArrowLeft") {
