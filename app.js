@@ -424,12 +424,13 @@
       input.addEventListener("change", () => {
         finish(Array.prototype.slice.call(input.files || []));
       });
-      /* 고르지 않고 닫으면 change 가 오지 않는다 → 창이 돌아온 뒤 비어 있으면 취소로 본다 */
+      /* 고르지 않고 닫으면 change 가 오지 않는다 → 창이 돌아온 뒤 비어 있으면 취소로 본다
+         (사진을 고른 경우에는 파일이 이미 들어 있으므로 change 를 기다린다) */
       window.addEventListener("focus", () => {
         setTimeout(() => {
           if (done) return;
           if (!(input.files || []).length) finish([]);
-        }, 1600);
+        }, 2500);
       }, { once: true });
       input.click();
     });
