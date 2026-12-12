@@ -1648,17 +1648,7 @@ a.btn { text-decoration: none; }
 .nt-sign { position: relative; margin-top: 5mm; text-align: center; }
 .nt-sign-org { margin: 0; font-size: 11pt; font-weight: 800; color: var(--navy); }
 .nt-sign-line { margin: 2mm 0 0; font-size: 10.5pt; }
-.nt-blank { display: inline-block; width: 32mm; border-bottom: 1px solid #26364F; margin: 0 2mm; }
-.nt-in { font-size: 9.5pt; color: #5A6675; }
-.nt-seal {
-  width: 18mm; height: 18mm;
-  margin: 3.5mm auto 0;
-  border: 1.2px dashed var(--danger);
-  border-radius: 50%;
-  color: var(--danger);
-  display: grid; place-items: center;
-  font-size: 9pt; letter-spacing: .3em; text-indent: .3em;
-}
+.nt-blank { display: inline-block; width: 38mm; border-bottom: 1px solid #26364F; margin: 0 2mm; }
 
 @media (min-width: 900px) {
   .notice-wrap { padding: 20px 30px 40px; }

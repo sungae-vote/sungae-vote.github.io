@@ -1124,8 +1124,7 @@
             <p class="nt-date">${today}</p>
             <div class="nt-sign">
               <p class="nt-sign-org">${esc(s.committee_label)}</p>
-              <p class="nt-sign-line">${esc(T("chair_label"))} <span class="nt-blank"></span> <span class="nt-in">(인)</span></p>
-              <div class="nt-seal">직인</div>
+              <p class="nt-sign-line">${esc(T("chair_label"))} <span class="nt-blank"></span></p>
             </div>
           </div>
         </article>
