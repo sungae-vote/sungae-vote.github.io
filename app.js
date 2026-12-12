@@ -35,7 +35,7 @@
 
     { k: "vote_btn", g: "첫 화면", label: "투표하기 버튼", def: "투표하기" },
     { k: "home_note", g: "첫 화면", label: "투표 안내 문구 (줄바꿈 가능)", multi: true,
-      def: "선거관리위원회에 등록된 선거인이 이름과 번호로 본인 확인 후 투표합니다.\n선택한 내용은 참여 기록과 분리해 저장됩니다." },
+      def: "선거관리위원회에 등록된 선거인이 이름으로 본인 확인 후 투표합니다.\n선택한 내용은 참여 기록과 분리해 저장됩니다." },
     { k: "mode_label", g: "첫 화면", label: "‘투표 방식’ 라벨", def: "투표 방식" },
     { k: "qual_label", g: "첫 화면", label: "‘투표 자격’ 라벨", def: "투표 자격" },
     { k: "qual_value", g: "첫 화면", label: "‘투표 자격’ 값", def: "사전 등록된 선거인만 투표" },
@@ -46,11 +46,9 @@
 
     { k: "verify_title", g: "본인 확인", label: "화면 제목", def: "본인 확인" },
     { k: "verify_desc", g: "본인 확인", label: "안내 문구 (줄바꿈 가능)", multi: true,
-      def: "선거관리위원회에 등록된 선거인만 투표할 수 있습니다. 한 사람이 한 번만 투표할 수 있도록 이름과 번호를 입력해 주세요." },
+      def: "선거관리위원회에 등록된 선거인만 투표할 수 있습니다. 한 사람이 한 번만 투표할 수 있도록 명단에 등록된 이름을 입력해 주세요." },
     { k: "name_label", g: "본인 확인", label: "이름 입력 라벨", def: "이름" },
     { k: "name_ph", g: "본인 확인", label: "이름 입력 예시", def: "예: 김민수" },
-    { k: "code_label", g: "본인 확인", label: "번호 입력 라벨", def: "번호" },
-    { k: "code_ph", g: "본인 확인", label: "번호 입력 예시", def: "예: 1001" },
     { k: "verify_btn", g: "본인 확인", label: "확인 버튼", def: "다음" },
 
     { k: "vote_desc", g: "투표 · 확인 · 완료", label: "투표 화면 안내", def: "직책마다 찬성 · 반대 · 기권을 고르거나 후보 1명을 선택합니다. 제출 전에 다시 확인할 수 있습니다." },
@@ -95,8 +93,8 @@
     candidates: [],
     posters: [],
     postersReady: false,
-    ballot: { step: 1, name: "", code: "", picks: {} },
-    check: { done: false, found: false, registered: true, at: null, name: "", code: "" },
+    ballot: { step: 1, name: "", voter_hash: "", picks: {} },
+    check: { done: false, found: false, registered: true, ambiguous: false, at: null, name: "" },
     lastVote: { at: null },
     already: { at: null },
     roster: [],
@@ -675,7 +673,7 @@
      --------------------------------------------------------- */
   function go(view) {
     if (view === "vote" && !["vote", "review", "done"].includes(state.view)) {
-      state.ballot = { step: 1, name: state.ballot.name, code: state.ballot.code, picks: {} };
+      state.ballot = { step: 1, name: state.ballot.name, voter_hash: "", picks: {} };
     }
     state.view = view;
     render();
@@ -1184,12 +1182,7 @@
             <label for="v-name">${esc(T("name_label"))}</label>
             <input class="input" id="v-name" name="name" autocomplete="off" autocapitalize="off"
               placeholder="${esc(T("name_ph"))}" value="${esc(b.name)}">
-          </div>
-          <div class="field">
-            <label for="v-code">${esc(T("code_label"))}</label>
-            <input class="input code" id="v-code" name="code" inputmode="numeric" maxlength="12"
-              autocomplete="off" placeholder="${esc(T("code_ph"))}" value="${esc(b.code)}">
-            <span class="hint">선거관리위원회에 등록한 번호(예: 1001)</span>
+            <span class="hint">선거관리위원회에 등록한 이름을 그대로 입력해 주세요.</span>
           </div>
           ${b.error ? `<div class="err-box"><b>투표할 수 없습니다</b>${esc(b.error)}</div>` : ""}
         </div>
@@ -1308,7 +1301,7 @@
         <div class="stamp">${ICON.clock}${esc(state.lastVote.at || nowStamp())}</div>
       </div>
       <div class="card" style="margin-top:26px">
-        <p class="card-sub">참여 여부는 첫 화면 오른쪽 위 <b>투표 완료 확인</b>에서 이름과 번호로 다시 볼 수 있습니다. 선택한 후보는 표시되지 않습니다.</p>
+        <p class="card-sub">참여 여부는 첫 화면 오른쪽 위 <b>투표 완료 확인</b>에서 이름으로 다시 볼 수 있습니다. 선택한 후보는 표시되지 않습니다.</p>
       </div>
       <div style="margin-top:16px">
         <button class="btn btn-primary" data-a="go" data-view="home">첫 화면으로</button>
@@ -1335,11 +1328,17 @@
   function renderCheck() {
     const c = state.check;
     let result = "";
-    if (c.done && !c.registered) {
+    if (c.done && c.ambiguous) {
+      result = `<div class="card" style="margin-top:16px;text-align:center">
+          <div class="done-badge warn" style="width:56px;height:56px;margin:2px auto 12px">${ICON.lock}</div>
+          <h3 class="card-title">같은 이름이 여러 번 등록되어 있습니다</h3>
+          <p class="card-sub" style="margin-top:6px">선거관리위원회에 문의해 주세요.</p>
+        </div>`;
+    } else if (c.done && !c.registered) {
       result = `<div class="card" style="margin-top:16px;text-align:center">
           <div class="done-badge warn" style="width:56px;height:56px;margin:2px auto 12px">${ICON.lock}</div>
           <h3 class="card-title">등록된 선거인 명단에 없습니다</h3>
-          <p class="card-sub" style="margin-top:6px">이름과 번호를 다시 확인해 주세요. 선거관리위원회에 등록된 사람만 투표할 수 있습니다.</p>
+          <p class="card-sub" style="margin-top:6px">이름을 다시 확인해 주세요. 선거관리위원회에 등록된 사람만 투표할 수 있습니다.</p>
         </div>`;
     } else if (c.done && c.found) {
       result = `<div class="card" style="margin-top:16px;text-align:center">
@@ -1359,16 +1358,12 @@
     return `${topbarBack("투표 완료 확인")}
     <main class="main tight">
       <h2 class="step-lead">내 참여 기록 확인</h2>
-      <p class="step-desc">이름과 번호로 <b>명단 등록 여부와 투표 완료 시각</b>만 확인합니다. 어느 후보를 선택했는지는 저장 위치가 달라 이 화면에서도, 관리자 화면에서도 볼 수 없습니다.</p>
+      <p class="step-desc">이름으로 <b>명단 등록 여부와 투표 완료 시각</b>만 확인합니다. 어느 후보를 선택했는지는 저장 위치가 달라 이 화면에서도, 관리자 화면에서도 볼 수 없습니다.</p>
       <div class="card" style="margin-top:0">
         <div class="field">
           <label for="c-name">이름</label>
           <input class="input" id="c-name" autocomplete="off" placeholder="예: 김민수" value="${esc(c.done ? c.name : "")}">
-        </div>
-        <div class="field">
-          <label for="c-code">번호</label>
-          <input class="input code" id="c-code" inputmode="numeric" maxlength="12" autocomplete="off"
-            placeholder="예: 1001" value="${esc(c.done ? c.code : "")}">
+          <span class="hint">선거관리위원회에 등록한 이름을 그대로 입력해 주세요.</span>
         </div>
         <div style="margin-top:18px">
           <button class="btn btn-primary" data-a="check-lookup">${state.busy ? "확인 중…" : "확인하기"}</button>
@@ -1530,7 +1525,7 @@
         ? roster.map(voterRowHtml).join("")
         : `<p class="card-sub" style="margin-top:10px;color:var(--danger)">등록된 유권자가 없습니다. 명단을 등록해야 누구도 투표할 수 없습니다.</p>`}
       </div>
-      <p class="admin-tip">명단에는 이름 · 번호와 해시를 함께 저장합니다. 번호는 이 화면에서 보여 주기 위한 값이고, 본인 확인은 이름+번호 해시로 합니다. 같은 사람을 번호만 바꿔 다시 등록하면 별개 유권자로 들어가니 주의하세요.</p>
+      <p class="admin-tip">투표할 때는 유권자가 <b>이름만</b> 입력합니다. 명단에 등록된 이름과 같은 이름이 정확히 하나일 때만 투표할 수 있으니, <b>같은 이름을 두 번 등록하면 그 이름으로는 투표할 수 없습니다.</b> 번호는 이 화면의 확인·관리용 값이고 투표에는 쓰지 않습니다.</p>
     </section>`;
   }
 
@@ -1853,7 +1848,7 @@
       <h3 class="card-title">저장 구조</h3>
       <p class="card-sub">· <b>vote_allowed_voters</b> — 관리자가 등록한 선거인 명단(이름 · 번호(voter_number) + 해시), 이 명단에 있어야 투표 가능<br>
         · <b>vote_settings.position_modes</b> — 직책별 투표 방식(yesno: 찬성·반대·기권 / choice: 후보 중 1명)<br>
-        · <b>vote_participants</b> — 참여자 해시(이름+번호), 투표 시각만 저장<br>
+        · <b>vote_participants</b> — 참여자 해시(명단에 등록된 유권자의 해시), 투표 시각만 저장<br>
         · <b>vote_ballots</b> — 직책·후보 ID·선택(approve / reject / abstain / candidate)만 저장, 투표자 정보·시각 없음<br>
         · 두 표를 잇는 값이 없어 ‘누가 무엇을 선택했는지’는 만들 수 없습니다.</p>
       <p class="admin-tip">현재 상태: ${STATUS[s.status].label} · 결과 ${s.results_public ? "공개" : "비공개"}</p>
@@ -1863,26 +1858,56 @@
   /* ---------------------------------------------------------
      동작
      --------------------------------------------------------- */
+  /* 이름만으로 본인 확인 (2026-12-12) — 번호 입력 없이 명단의 이름과 대조합니다.
+     입력에서 공백을 모두 빼고 비교하고, 명단에 같은 이름이 하나만 있을 때만 통과시킵니다. */
+  function normalizeName(s) { return String(s || "").replace(/\s+/g, ""); }
+
+  async function findVoterByName(rawName) {
+    const n = normalizeName(rawName);
+    if (!n) return { error: "empty" };
+    const cols = "id,name,voter_hash";
+    let r = await sb.from("vote_allowed_voters").select(cols).eq("name", n);
+    if (r.error) return { error: "db" };
+    let rows = r.data || [];
+    if (!rows.length) {
+      const raw = String(rawName || "").trim();
+      if (raw && raw !== n) {
+        r = await sb.from("vote_allowed_voters").select(cols).eq("name", raw);
+        if (r.error) return { error: "db" };
+        rows = r.data || [];
+      }
+    }
+    if (!rows.length) return { error: "not_found" };
+    if (rows.length > 1) return { error: "ambiguous" };
+    return { voter: rows[0] };
+  }
+
   async function stepNext() {
     const name = ($("#v-name") || {}).value || "";
-    const code = ($("#v-code") || {}).value || "";
     if (!String(name).trim()) { toast("이름을 입력해 주세요."); return; }
-    if (!String(code).trim()) { toast("번호를 입력해 주세요."); return; }
-    if (!state.ballot.error) state.ballot.error = "";
-    const h = await voterHash(name, code);
-    const [allow, seen] = await Promise.all([
-      sb.from("vote_allowed_voters").select("id").eq("voter_hash", h).maybeSingle(),
-      sb.from("vote_participants").select("voted_at").eq("voter_hash", h).maybeSingle()
-    ]);
-    if (allow.error || seen.error) {
+    state.ballot.error = "";
+    state.busy = true;
+    const found = await findVoterByName(name);
+    if (found.error === "db") {
+      state.busy = false;
       toast("확인 중 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요.");
       return;
     }
-    if (!allow.data) {
-      state.ballot.error = "등록된 선거인 명단에 없습니다. 이름과 번호를 다시 확인해 주세요.";
+    if (found.error === "not_found" || found.error === "ambiguous") {
+      state.busy = false;
+      state.ballot.error = found.error === "ambiguous"
+        ? "같은 이름이 여러 번 등록되어 있습니다. 선거관리위원회에 문의해 주세요."
+        : "등록된 선거인 명단에 없습니다. 이름을 다시 확인해 주세요.";
       state.ballot.name = String(name).trim();
-      state.ballot.code = String(code).trim();
+      state.ballot.voter_hash = "";
       render();
+      return;
+    }
+    const h = found.voter.voter_hash;
+    const seen = await sb.from("vote_participants").select("voted_at").eq("voter_hash", h).maybeSingle();
+    state.busy = false;
+    if (seen.error) {
+      toast("확인 중 문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요.");
       return;
     }
     if (seen.data) {
@@ -1892,8 +1917,8 @@
       window.scrollTo(0, 0);
       return;
     }
-    state.ballot.name = String(name).trim();
-    state.ballot.code = String(code).trim();
+    state.ballot.name = found.voter.name || String(name).trim();
+    state.ballot.voter_hash = h;
     state.ballot.error = "";
     state.ballot.step = 2;
     render();
@@ -1921,7 +1946,19 @@
     });
     let hash;
     try {
-      hash = await voterHash(state.ballot.name, state.ballot.code);
+      hash = state.ballot.voter_hash;
+      if (!hash) {
+        const found = await findVoterByName(state.ballot.name);
+        if (!found.voter) {
+          state.busy = false;
+          state.ballot.step = 1;
+          state.ballot.error = " 본인 확인을 다시 해 주세요.".trim();
+          render();
+          return;
+        }
+        hash = found.voter.voter_hash;
+        state.ballot.voter_hash = hash;
+      }
       let result = null;
       let err = null;
 
@@ -1961,6 +1998,16 @@
         return;
       }
 
+      if (result === "not_allowed") {
+        state.busy = false;
+        state.ballot = { step: 1, name: state.ballot.name, voter_hash: "", picks: {} };
+        state.ballot.error = "등록된 선거인 명단에 없습니다. 이름을 다시 확인해 주세요.";
+        state.view = "vote";
+        render();
+        window.scrollTo(0, 0);
+        return;
+      }
+
       if (result === "already") {
         const p = await sb.from("vote_participants").select("voted_at").eq("voter_hash", hash).maybeSingle();
         state.already.at = p.data ? fmtKST(p.data.voted_at) : null;
@@ -1987,25 +2034,26 @@
 
   async function checkLookup() {
     const name = ($("#c-name") || {}).value || "";
-    const code = ($("#c-code") || {}).value || "";
-    if (!String(name).trim() || !String(code).trim()) { toast("이름과 번호를 모두 입력해 주세요."); return; }
+    if (!String(name).trim()) { toast("이름을 입력해 주세요."); return; }
     state.busy = true;
     render();
     try {
-      const h = await voterHash(name, code);
-      const [allow, seen] = await Promise.all([
-        sb.from("vote_allowed_voters").select("id").eq("voter_hash", h).maybeSingle(),
-        sb.from("vote_participants").select("voted_at").eq("voter_hash", h).maybeSingle()
-      ]);
+      const found = await findVoterByName(name);
+      if (found.error === "db") { state.busy = false; render(); toast("확인 중 문제가 생겼습니다."); return; }
+      let seen = null;
+      if (found.voter) {
+        const p = await sb.from("vote_participants").select("voted_at").eq("voter_hash", found.voter.voter_hash).maybeSingle();
+        if (p.error) { state.busy = false; render(); toast("확인 중 문제가 생겼습니다."); return; }
+        seen = p.data;
+      }
       state.busy = false;
-      if (allow.error || seen.error) { render(); toast("확인 중 문제가 생겼습니다."); return; }
       state.check = {
         done: true,
-        registered: !!allow.data,
-        found: !!seen.data,
-        at: seen.data ? fmtKST(seen.data.voted_at) : null,
-        name: String(name).trim(),
-        code: String(code).trim()
+        registered: !!found.voter,
+        ambiguous: found.error === "ambiguous",
+        found: !!seen,
+        at: seen ? fmtKST(seen.voted_at) : null,
+        name: (found.voter && found.voter.name) || String(name).trim()
       };
       render();
     } catch (e) {
@@ -2555,8 +2603,10 @@
     }
     if (e.key !== "Enter") return;
     if (e.target && e.target.id === "pin") { e.preventDefault(); adminLogin(); }
-    else if (e.target && (e.target.id === "v-code")) { e.preventDefault(); stepNext(); }
-    else if (e.target && (e.target.id === "c-code")) { e.preventDefault(); checkLookup(); }
+    else if (e.target && (e.target.id === "v-name" || e.target.id === "c-name")) {
+      e.preventDefault();
+      if (e.target.id === "v-name") stepNext(); else checkLookup();
+    }
   });
 
   bootstrap();
