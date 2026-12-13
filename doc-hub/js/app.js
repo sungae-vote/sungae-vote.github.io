@@ -1,5 +1,5 @@
 /* =============================================================
-   화면 동작 (메뉴 · 문서 · 결재 · 첨부 · 이력 · 백업 · AI 연결)
+   화면 동작 (메뉴 12개 · 문서 트리 · 편집기 · 결재 · 파일 불러오기 · AI)
    ============================================================= */
 (function () {
   const $ = U.$;
@@ -8,22 +8,43 @@
   const ROLES = window.HUB_ROLES;
   const STATUS = window.HUB_STATUS;
 
+  const MENUS = [
+    { key: "home", label: "홈", icon: "i-home" },
+    { key: "meetings", label: "회의 관리", icon: "i-calendar" },
+    { key: "agenda", label: "안건 관리", icon: "i-clipboard" },
+    { key: "docs", label: "문서 관리", icon: "i-doc" },
+    { key: "approvals", label: "결재 관리", icon: "i-approve" },
+    { key: "staff", label: "임원 관리", icon: "i-users" },
+    { key: "election", label: "선거 관리", icon: "i-ballot" },
+    { key: "notice", label: "공지 관리", icon: "i-megaphone" },
+    { key: "projects", label: "사업 관리", icon: "i-briefcase" },
+    { key: "finance", label: "회계 관리", icon: "i-wallet" },
+    { key: "archive", label: "자료실", icon: "i-archive" },
+    { key: "handover", label: "인수인계", icon: "i-handover" }
+  ];
+
   const App = {
     state: {
+      view: "docs",
       categoryId: 1,
       folderId: null,
       doc: null,
-      searchResults: null,
+      dirty: false,
       saving: false,
       lastSavedAt: null,
-      aiKind: null,
-      aiResult: null,
       canEdit: false,
+      year: "all",
+      expanded: JSON.parse(localStorage.getItem("hub.tree") || '{"c1":true}'),
       unsubscribe: null,
-      remoteBannerShown: false
+      remoteBannerShown: false,
+      aiResult: null,
+      aiKind: null,
+      spellIssues: null,
+      hubFilter: null
     }
   };
   window.App = App;
+  const S = App.state;
 
   const cat = (id) => CATS.find((c) => c.id === Number(id)) || CATS[0];
   const isLedgerCat = (id) => Number(id) === 6;
@@ -38,14 +59,14 @@
     renderAiTools();
     renderAiFields();
     bindGlobal();
-    renderCategories();
-    renderRibbonActs();
-    setStatusBadge(null);
+    renderMenu();
+    renderTree();
+    renderRecent();
     renderAuthState();
+    showEmptyDoc();
+    setView("docs", { silent: true });
 
-    try {
-      await store.initAuth();
-    } catch (e) { console.warn(e); }
+    try { await store.initAuth(); } catch (e) { console.warn(e); }
     renderAuthState();
     await refreshData();
     restoreLastDoc();
@@ -58,12 +79,12 @@
       if (store.isAdmin() && store.isActive()) {
         try { await store.ensureDefaultFolders(); } catch (e) { console.warn(e); }
       }
-    } catch (e) {
-      console.warn("데이터 로드", e);
-    }
-    renderCategories();
-    renderFolders();
-    renderDocList();
+    } catch (e) { console.warn("데이터 로드", e); }
+    renderMenu();
+    renderTree();
+    renderRecent();
+    renderAuthState();
+    renderCurrentView();
   };
 
   const restoreLastDoc = async () => {
@@ -71,88 +92,27 @@
     if (!lastId) { showEmptyDoc(); return; }
     try {
       const d = await store.getDoc(lastId);
-      if (d && !d.deleted_at) { App.state.categoryId = d.category; openDoc(d.id); return; }
+      if (d && !d.deleted_at) { S.categoryId = d.category; await openDoc(d.id, { silent: true }); return; }
     } catch (e) { /* 무시 */ }
     showEmptyDoc();
   };
 
   /* =====================================================================
-     권한 · 인증 표시
+     공통 표시
      ===================================================================== */
-  const renderAuthState = () => {
-    const role = store.role();
-    $("#roleBadge").textContent = store.isActive() ? store.roleLabel() : (store.session ? "승인 대기" : "게스트");
-    $("#roleBadge").className = "role-badge role-" + role;
-    $("#btnAuth").hidden = !!store.session;
-    $("#btnLogout").hidden = !store.session;
-    $("#btnAdmin").hidden = !store.isSuper();
-    $("#btnAdmin").classList.toggle("admin-only", !store.isSuper());
-    App.state.canEdit = store.isActive() && store.isStaff() && (!App.state.doc || store.canWriteCategory(App.state.doc.category));
-    const pending = store.session && store.profile && store.profile.status === "pending";
-    if (pending && !App.state.remoteBannerShown) {
-      App.state.remoteBannerShown = true;
-      U.toast("가입 승인 대기 중입니다. 관리자 승인 후 문서를 작성할 수 있습니다.", "warn");
-    }
-    applyPermissions();
-    $$(".admin-only").forEach((n) => { n.hidden = !store.isSuper(); });
+  const docYear = (d) => {
+    if (!d) return "";
+    const f = store.folders.find((x) => x.id === d.folder_id);
+    let m = (f && f.name || "").match(/(20\d{2})/);
+    if (m) return m[1];
+    m = String(d.title || "").match(/(20\d{2})/);
+    if (m) return m[1];
+    return d.created_at ? String(new Date(d.created_at).getFullYear()) : "";
   };
+  const inYear = (d) => S.year === "all" || docYear(d) === S.year;
 
-  const applyPermissions = () => {
-    const editable = store.isActive() && store.isStaff() &&
-      (!App.state.doc || store.canWriteCategory(App.state.doc.category));
-    const body = $("#docBody");
-    body.contentEditable = editable ? "true" : "false";
-    $("#docBody").classList.toggle("readonly", !editable);
-    $$(".ribbon-tools button").forEach((b) => { b.disabled = !editable; });
-    $("#docTitle").disabled = !editable;
-    $("#chkPublic").disabled = !editable;
-    const banner = $("#readonlyBanner");
-    if (editable) {
-      if (banner) banner.remove();
-      return;
-    }
-    const msg = store.session
-      ? (store.isActive()
-        ? (store.isStaff() ? "회계 역할은 통장정리(6번) 분류만 작성할 수 있습니다. 이 문서는 읽기 전용입니다." : "일반 회원은 공개 문서를 열람할 수 있습니다. 작성은 승인된 임원만 가능합니다.")
-        : "관리자 승인 후 작성할 수 있습니다.")
-      : "게스트 열람 중입니다. 작성·결재는 로그인 후 이용할 수 있습니다. <button class='link' id='bannerLogin'>로그인</button>";
-    if (!banner) {
-      const el = U.el("div", { id: "readonlyBanner", class: "readonly-banner" });
-      el.innerHTML = msg;
-      $("#panelEditor").prepend(el);
-      const bl = $("#bannerLogin");
-      if (bl) bl.addEventListener("click", openAuthModal);
-    } else {
-      banner.innerHTML = msg;
-      const bl = $("#bannerLogin");
-      if (bl) bl.addEventListener("click", openAuthModal);
-    }
-  };
-
-  /* =====================================================================
-     분류 · 폴더 · 문서 목록
-     ===================================================================== */
-  const renderCategories = () => {
-    const counts = {};
-    store.docIndex.forEach((d) => { counts[d.category] = (counts[d.category] || 0) + 1; });
-    $("#categoryList").innerHTML = CATS.map((c) => `
-      <button class="cat${c.id === App.state.categoryId ? " active" : ""}" data-cat="${c.id}">
-        <span class="cat-ico"><svg class="ic"><use href="#${c.icon}"/></svg></span>
-        <span class="cat-text"><b>${c.id}. ${U.esc(c.name)}</b><em>${U.esc(c.sub)}</em></span>
-        <span class="cat-count">${counts[c.id] || 0}</span>
-      </button>`).join("");
-    $$("#categoryList .cat").forEach((b) => b.addEventListener("click", () => {
-      App.state.categoryId = Number(b.dataset.cat);
-      App.state.folderId = null;
-      App.state.searchResults = null;
-      $("#globalSearch").value = "";
-      $("#btnSearchClear").hidden = true;
-      $("#searchPanel").hidden = true;
-      renderCategories();
-      renderFolders();
-      renderDocList();
-    }));
-  };
+  const docsByCat = (cid, withYear = true) =>
+    store.docIndex.filter((d) => d.category === Number(cid) && (!withYear || inYear(d)));
 
   const folderDescendants = (id) => {
     const set = new Set([id]);
@@ -166,135 +126,731 @@
     return set;
   };
 
-  const renderFolders = () => {
-    const cid = App.state.categoryId;
-    const c = cat(cid);
-    $("#treeTitle").textContent = `${c.short} 하위 폴더`;
-    const countIn = (folderId) => {
-      if (!folderId) return store.docIndex.filter((d) => d.category === cid).length;
-      const ids = folderDescendants(folderId);
-      return store.docIndex.filter((d) => d.category === cid && d.folder_id && ids.has(d.folder_id)).length;
-    };
-    const top = store.foldersOf(cid, null);
-    const rows = [];
-    rows.push(`<div class="tree-row tree-all${App.state.folderId === null ? " active" : ""}" data-folder="">
-      <svg class="ic"><use href="#i-folder"/></svg><span class="tree-name">전체 문서</span><span class="tree-count">${countIn(null)}</span></div>`);
-    const draw = (parentId, depth) => {
-      store.foldersOf(cid, parentId).forEach((f) => {
-        rows.push(`<div class="tree-row${App.state.folderId === f.id ? " active" : ""}" data-folder="${f.id}" style="padding-left:${8 + depth * 14}px">
-          <svg class="ic"><use href="#i-folder"/></svg>
-          <span class="tree-name">${U.esc(f.name)}</span>
-          <span class="tree-count">${countIn(f.id)}</span>
-          <span class="tree-tools">
-            ${store.isStaff() ? `<button class="mini" data-fadd="${f.id}" title="하위 폴더 추가">+</button>
-            <button class="mini" data-fren="${f.id}" title="이름 변경">✎</button>
-            <button class="mini" data-fdel="${f.id}" title="삭제">✕</button>` : ""}
-          </span>
-        </div>`);
-        if (depth < 1) draw(f.id, depth + 1);
-      });
-    };
-    draw(null, 0);
-    $("#folderTree").innerHTML = rows.join("");
-
-    $$("#folderTree .tree-row").forEach((r) => r.addEventListener("click", (e) => {
-      if (e.target.closest("button")) return;
-      App.state.folderId = r.dataset.folder || null;
-      renderFolders();
-      renderDocList();
-    }));
-    $$("#folderTree [data-fadd]").forEach((b) => b.addEventListener("click", () => addFolder(b.dataset.fadd)));
-    $$("#folderTree [data-fren]").forEach((b) => b.addEventListener("click", () => renameFolder(b.dataset.fren)));
-    $$("#folderTree [data-fdel]").forEach((b) => b.addEventListener("click", () => removeFolder(b.dataset.fdel)));
+  const countInFolder = (cid, folderId) => {
+    const ids = folderDescendants(folderId);
+    return store.docIndex.filter((d) => d.category === Number(cid) && d.folder_id && ids.has(d.folder_id)).length;
   };
 
+  const fileKind = (d) => {
+    const t = (d.doc_type || "") + " " + (d.title || "");
+    if (/통장|장부|회계/.test(t)) return "sheet";
+    if (/pdf/i.test(t)) return "pdf";
+    if (/hwp|한글/.test(t)) return "hwp";
+    if (/계획|보고|회의록|규칙|회칙|공지/.test(t)) return "doc";
+    return "doc";
+  };
+  const fileIcon = (d) => (isLedgerCat(d.category) ? "i-wallet" : isActionCat(d.category) ? "i-check" : cat(d.category).icon);
+
+  const statusBadge = (st) => {
+    const s = STATUS[st] || { label: "작성 중", cls: "st-draft" };
+    return `<span class="badge ${s.cls}">${s.label}</span>`;
+  };
+
+  const docCard = (d) => `
+    <div class="doc-card" data-doc="${d.id}" role="button" tabindex="0">
+      <span class="dc-ico"><svg class="ic"><use href="#${fileIcon(d)}"/></svg></span>
+      <span class="dc-main">
+        <span class="dc-title">${U.esc(d.title || "제목 없는 문서")}</span>
+        <span class="dc-meta"><span>${cat(d.category).short}</span><span>·</span><span>${U.esc(d.author_name || "작성자 없음")}</span><span>·</span><span>${U.koDate(d.updated_at)}</span></span>
+        <span class="dc-tags">${statusBadge(d.status)}${d.is_public ? '<span class="badge badge-public">공개</span>' : ""}</span>
+      </span>
+      <button class="dc-edit" data-doc-open="${d.id}">열기</button>
+    </div>`;
+
+  const bindDocCards = (root) => {
+    (root || document).querySelectorAll("[data-doc]").forEach((el) => {
+      if (el.dataset.bound === "1") return;
+      el.dataset.bound = "1";
+      const go = (e) => {
+        if (e.target.closest("[data-doc-open]")) return;
+        openDoc(el.dataset.doc);
+      };
+      el.addEventListener("click", go);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(e); } });
+    });
+    (root || document).querySelectorAll("[data-doc-open]").forEach((b) => {
+      b.addEventListener("click", (e) => { e.stopPropagation(); openDoc(b.dataset.docOpen); });
+    });
+  };
+
+  /* =====================================================================
+     사이드 메뉴
+     ===================================================================== */
+  const renderMenu = () => {
+    const pending = store.docIndex.filter((d) => ["requested", "reviewing"].includes(d.status)).length;
+    $("#sideMenu").innerHTML = MENUS.map((m) => `
+      <button class="side-item" data-view="${m.key}">
+        <svg class="ic"><use href="#${m.icon}"/></svg>
+        <span>${m.label}</span>
+        ${m.key === "approvals" && pending ? `<span class="side-badge">${pending}</span>` : ""}
+      </button>`).join("");
+    $$("#sideMenu .side-item").forEach((b) => b.addEventListener("click", () => {
+      setView(b.dataset.view);
+      closeSidenav();
+    }));
+    markMenu();
+  };
+
+  const markMenu = () => {
+    let active = S.view;
+    if (active === "category" || active === "docs") active = "docs";
+    $$("#sideMenu .side-item").forEach((b) => b.classList.toggle("active", b.dataset.view === active));
+  };
+
+  const setView = (name, opts = {}) => {
+    S.view = name;
+    $("#viewHome").hidden = name !== "home";
+    $("#viewHub").hidden = !["category", "approvals", "archive", "finance", "meetings", "agenda", "staff", "election", "notice", "projects", "handover"].includes(name);
+    $("#viewDoc").hidden = name !== "docs";
+    markMenu();
+    if (!opts.silent) renderCurrentView();
+    if (window.innerWidth < 900) setMobileTab("doc");
+  };
+
+  const renderCurrentView = () => {
+    if (S.view === "home") renderHome();
+    else if (S.view === "docs") { /* 편집기 화면 유지 */ renderDocChrome(); }
+    else if (S.view === "category") renderCategory();
+    else if (S.view === "approvals") renderApprovals();
+    else if (S.view === "archive") renderArchive();
+    else if (S.view === "finance") renderFinance();
+    else renderHub(S.view);
+  };
+
+  /* =====================================================================
+     문서 분류 트리
+     ===================================================================== */
+  const saveExpanded = () => localStorage.setItem("hub.tree", JSON.stringify(S.expanded));
+  const isOpen = (key) => !!S.expanded[key];
+  const toggleOpen = (key) => { S.expanded[key] = !S.expanded[key]; saveExpanded(); renderTree(); };
+
+  const quarterLabel = (name) => {
+    const m = name.match(/(\d)분기/);
+    if (!m) return name;
+    const n = Number(m[1]);
+    const ranges = { 1: "1~3월", 2: "4~6월", 3: "7~9월", 4: "10~12월" };
+    return `${n}분기(${ranges[n] || ""})`;
+  };
+
+  const folderRowHTML = (f, depth, label) => {
+    const active = S.folderId === f.id;
+    return `<div class="folder-row${active ? " active" : ""}" data-folder="${f.id}" style="padding-left:${10 + depth * 14}px" role="button" tabindex="0">
+      <span class="folder-ico-wrap" style="width:14px"></span>
+      <svg class="ic folder-ico"><use href="#i-folder"/></svg>
+      <span class="folder-name">${U.esc(label || f.name)}</span>
+      <span class="folder-count">${countInFolder(f.category, f.id)}</span>
+      ${store.isStaff() ? `<span class="folder-tools"><button class="mini" data-fadd="${f.id}" title="하위 폴더">+</button><button class="mini" data-fren="${f.id}" title="이름 변경">✎</button><button class="mini" data-fdel="${f.id}" title="삭제">✕</button></span>` : ""}
+    </div>`;
+  };
+
+  const realFolderTree = (f, depth) => {
+    let html = folderRowHTML(f, depth);
+    const kids = store.foldersOf(f.category, f.id);
+    if (kids.length && depth < 3) kids.forEach((k) => { html += realFolderTree(k, depth + 1); });
+    return html;
+  };
+
+  const renderCatChildren = (c) => {
+    const roots = store.foldersOf(c.id, null);
+    if (!roots.length) return `<div class="tree-empty">폴더가 없습니다. 위 + 로 추가할 수 있어요.</div>`;
+    let html = "";
+
+    if (c.id === 1) {
+      const yearOnly = roots.filter((f) => /^\d{4}년$/.test(f.name)).sort((a, b) => a.name.localeCompare(b.name));
+      const quarters = roots.filter((f) => /^\d{4}년\s*\d분기/.test(f.name));
+      const rest = roots.filter((f) => !yearOnly.includes(f) && !quarters.includes(f));
+      if (yearOnly.length) {
+        const key = "g-years";
+        html += `<div class="group-row" data-group="${key}">
+          <svg class="ic caret ${isOpen(key) ? "open" : ""}" data-toggle-group="${key}"><use href="#i-chevron-right"/></svg>
+          <svg class="ic folder-ico"><use href="#i-folder"/></svg>
+          <span class="group-name">2022년 ~ 현재</span>
+          <span class="folder-count">${yearOnly.reduce((n, f) => n + countInFolder(c.id, f.id), 0)}</span>
+        </div>`;
+        if (isOpen(key)) yearOnly.forEach((f) => { html += folderRowHTML(f, 2); });
+      }
+      const byYear = {};
+      quarters.forEach((f) => {
+        const y = (f.name.match(/^(\d{4})/) || [])[1];
+        (byYear[y] = byYear[y] || []).push(f);
+      });
+      Object.keys(byYear).sort((a, b) => b.localeCompare(a)).forEach((y) => {
+        const key = "g-" + y;
+        const items = byYear[y].sort((a, b) => a.name.localeCompare(b.name));
+        html += `<div class="group-row" data-group="${key}">
+          <svg class="ic caret ${isOpen(key) ? "open" : ""}" data-toggle-group="${key}"><use href="#i-chevron-right"/></svg>
+          <svg class="ic folder-ico"><use href="#i-folder"/></svg>
+          <span class="group-name">${y}년</span>
+          <span class="folder-count">${items.reduce((n, f) => n + countInFolder(c.id, f.id), 0)}</span>
+        </div>`;
+        if (isOpen(key)) items.forEach((f) => { html += folderRowHTML(f, 2, quarterLabel(f.name.replace(/^\d{4}년\s*/, ""))); });
+      });
+      rest.forEach((f) => { html += realFolderTree(f, 1); });
+      return html;
+    }
+
+    roots.forEach((f) => { html += realFolderTree(f, 1); });
+    return html;
+  };
+
+  const renderTree = () => {
+    const counts = {};
+    store.docIndex.forEach((d) => { counts[d.category] = (counts[d.category] || 0) + 1; });
+    $("#categoryTree").innerHTML = CATS.map((c) => {
+      const open = isOpen("c" + c.id);
+      const active = S.categoryId === c.id && !S.folderId && (S.view === "category");
+      return `<div class="cat-node">
+        <div class="cat-row${active ? " active" : ""}" data-cat="${c.id}" role="button" tabindex="0">
+          <svg class="ic caret ${open ? "open" : ""}" data-toggle-cat="${c.id}"><use href="#i-chevron-right"/></svg>
+          <svg class="ic folder-ico"><use href="#i-folder"/></svg>
+          <span class="cat-num">${c.id}.</span>
+          <span class="cat-name">${U.esc(c.name)}</span>
+          <span class="cat-count">${counts[c.id] || 0}</span>
+        </div>
+        <div class="cat-children">${open ? renderCatChildren(c) : ""}</div>
+      </div>`;
+    }).join("");
+  };
+
+  const findFolder = (id) => store.folders.find((f) => f.id === id);
+
+  const selectCategory = (cid) => {
+    S.categoryId = Number(cid);
+    S.folderId = null;
+    S.expanded["c" + cid] = true;
+    saveExpanded();
+    renderTree();
+    setView("category");
+    if (window.innerWidth < 900) setMobileTab("doc");
+  };
+  const selectFolder = (fid) => {
+    const f = findFolder(fid);
+    if (!f) return;
+    S.categoryId = f.category;
+    S.folderId = fid;
+    renderTree();
+    setView("category");
+    if (window.innerWidth < 900) setMobileTab("doc");
+  };
+
+  const bindTreeEvents = () => {
+    const tree = $("#categoryTree");
+    tree.addEventListener("click", async (e) => {
+      const tcat = e.target.closest("[data-toggle-cat]");
+      if (tcat) { e.stopPropagation(); toggleOpen("c" + tcat.dataset.toggleCat); return; }
+      const tgrp = e.target.closest("[data-toggle-group]");
+      if (tgrp) { e.stopPropagation(); toggleOpen(tgrp.dataset.toggleGroup); return; }
+      const add = e.target.closest("[data-fadd]");
+      if (add) { e.stopPropagation(); addFolder(add.dataset.fadd); return; }
+      const ren = e.target.closest("[data-fren]");
+      if (ren) { e.stopPropagation(); renameFolder(ren.dataset.fren); return; }
+      const del = e.target.closest("[data-fdel]");
+      if (del) { e.stopPropagation(); removeFolder(del.dataset.fdel); return; }
+      const row = e.target.closest("[data-folder]");
+      if (row) { selectFolder(row.dataset.folder); return; }
+      const cr = e.target.closest("[data-cat]");
+      if (cr) { selectCategory(cr.dataset.cat); return; }
+    });
+  };
+
+  /* ---------------- 폴더 관리 ---------------- */
   const addFolder = async (parentId) => {
+    if (!store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
     const name = await U.prompt("새 폴더 이름", { title: "폴더 추가", placeholder: "예) 2027년 2분기" });
     if (!name) return;
     try {
-      await store.createFolder(App.state.categoryId, name, parentId || null);
-      renderFolders();
+      await store.createFolder(S.categoryId, name, parentId || null);
+      renderTree();
       U.toast("폴더를 추가했습니다.");
     } catch (e) { U.toast("폴더 추가 실패: " + e.message, "error"); }
   };
 
   const renameFolder = async (id) => {
-    const f = store.folders.find((x) => x.id === id);
+    if (!store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
+    const f = findFolder(id);
     const name = await U.prompt("폴더 이름 변경", { title: "이름 변경", value: f ? f.name : "" });
     if (!name) return;
-    try { await store.renameFolder(id, name); renderFolders(); renderDocList(); U.toast("이름을 바꿨습니다."); }
+    try { await store.renameFolder(id, name); renderTree(); renderCurrentView(); U.toast("이름을 바꿨습니다."); }
     catch (e) { U.toast("변경 실패: " + e.message, "error"); }
   };
 
   const removeFolder = async (id) => {
-    const f = store.folders.find((x) => x.id === id);
+    if (!store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
+    const f = findFolder(id);
     const ok = await U.confirm(`‘${f ? f.name : "폴더"}’ 폴더를 삭제할까요?\n폴더 안의 문서는 삭제되지 않고 ‘전체 문서’로 남습니다.`, "삭제");
     if (!ok) return;
-    try { await store.deleteFolder(id); renderFolders(); renderDocList(); U.toast("폴더를 삭제했습니다."); }
+    try { await store.deleteFolder(id); renderTree(); renderCurrentView(); U.toast("폴더를 삭제했습니다."); }
     catch (e) { U.toast("삭제 실패: " + e.message, "error"); }
   };
 
+  /* ---------------- 최근 문서 ---------------- */
+  const renderRecent = () => {
+    const rows = store.docIndex.filter(inYear).slice(0, 6);
+    $("#recentList").innerHTML = rows.length ? rows.map((d) => `
+      <button class="recent-row" data-doc="${d.id}">
+        <span class="f-ico ${fileKind(d)}"><svg class="ic"><use href="#${fileIcon(d)}"/></svg></span>
+        <span class="recent-title">${U.esc(d.title || "제목 없는 문서")}</span>
+        <span class="recent-date">${U.koDate(d.updated_at)}</span>
+      </button>`).join("") : `<div class="recent-empty">아직 문서가 없습니다.</div>`;
+    $$("#recentList [data-doc]").forEach((b) => b.addEventListener("click", () => openDoc(b.dataset.doc)));
+  };
+
+  const openRecentAll = () => {
+    const rows = store.docIndex.filter(inYear);
+    const wrap = U.el("div", {});
+    wrap.innerHTML = rows.length ? rows.map((d) => `
+      <div class="picker-row" data-doc="${d.id}">
+        <span>${U.esc(d.title || "제목 없는 문서")}</span>
+        <em>${cat(d.category).short} · ${U.koDate(d.updated_at)}</em>
+      </div>`).join("") : `<p class="empty-hint">문서가 없습니다.</p>`;
+    wrap.querySelectorAll("[data-doc]").forEach((r) => r.addEventListener("click", () => { U.closeModal(); openDoc(r.dataset.doc); }));
+    U.modal({ title: "최근 문서", body: wrap, buttons: [{ label: "닫기", value: "close" }] });
+  };
+
+  /* =====================================================================
+     권한 · 인증 표시
+     ===================================================================== */
+  const renderAuthState = () => {
+    const logged = !!store.session;
+    const role = store.role();
+    const name = (store.profile && store.profile.display_name) || (logged ? "승인 대기" : "게스트");
+    $("#profileName").textContent = logged ? name + " 님" : "게스트";
+    $("#profileRole").textContent = logged ? store.roleLabel() : "로그인이 필요합니다";
+    $("#pmName").textContent = logged ? name + " 님" : "게스트";
+    $("#pmRole").textContent = logged ? (store.isActive() ? store.roleLabel() : "승인 대기") : "로그인하면 문서를 작성할 수 있습니다";
+    $("#roleBadge") && 0;
+    $("#btnLogout").hidden = !logged;
+    $("#pmLogin").hidden = logged;
+    $("#pmLogout").hidden = !logged;
+    $("#pmAdmin").hidden = !store.isSuper();
+    S.canEdit = store.isActive() && store.isStaff() && (!S.doc || store.canWriteCategory(S.doc.category));
+    const pending = logged && store.profile && store.profile.status === "pending";
+    if (pending && !S.remoteBannerShown) {
+      S.remoteBannerShown = true;
+      U.toast("가입 승인 대기 중입니다. 관리자 승인 후 문서를 작성할 수 있습니다.", "warn");
+    }
+    applyPermissions();
+  };
+
+  const applyPermissions = () => {
+    const editable = store.isActive() && store.isStaff() && (!S.doc || store.canWriteCategory(S.doc.category));
+    S.canEdit = editable;
+    const body = $("#docBody");
+    if (body) {
+      body.contentEditable = editable ? "true" : "false";
+      body.classList.toggle("readonly", !editable);
+    }
+    $$(".ribbon-tools button").forEach((b) => { b.disabled = !editable; });
+    $$(".ribbon-tools input, .ribbon-tools select").forEach((b) => { b.disabled = !editable; });
+    const zs = $("#zoomSelect");
+    if (zs) zs.disabled = false;
+    const t = $("#docTitle");
+    if (t) t.disabled = !editable;
+    const pub = $("#chkPublic");
+    if (pub) pub.disabled = !editable;
+    ["#btnSave", "#btnSaveAs"].forEach((sel) => { const b = $(sel); if (b) b.disabled = !editable; });
+    const req = $("#btnApprovalReq");
+    if (req) req.disabled = !(editable && S.doc && ["draft", "rejected"].includes(S.doc.status));
+
+    let banner = $("#readonlyBanner");
+    if (editable) { if (banner) banner.remove(); return; }
+    const msg = store.session
+      ? (store.isActive()
+        ? (store.isStaff() ? "회계 역할은 통장정리(6번) 분류만 작성할 수 있습니다. 이 문서는 읽기 전용입니다." : "일반 회원은 공개 문서를 열람할 수 있습니다. 작성은 승인된 임원만 가능합니다.")
+        : "관리자 승인 후 작성할 수 있습니다.")
+      : "게스트 열람 중입니다. 작성·결재는 로그인 후 이용할 수 있습니다. <button class='link' id='bannerLogin'>로그인</button>";
+    if (!banner) {
+      banner = U.el("div", { id: "readonlyBanner", class: "readonly-banner" });
+      const stage = $("#editorStage");
+      if (stage && stage.parentNode) stage.parentNode.insertBefore(banner, stage);
+      else $("#viewDoc").prepend(banner);
+    }
+    banner.innerHTML = msg;
+    const bl = $("#bannerLogin");
+    if (bl) bl.addEventListener("click", openAuthModal);
+  };
+
+  /* =====================================================================
+     홈 대시보드
+     ===================================================================== */
+  const renderHome = () => {
+    const docs = store.docIndex.filter(inYear);
+    const pending = docs.filter((d) => ["requested", "reviewing"].includes(d.status));
+    const approved = docs.filter((d) => d.status === "approved");
+    const pub = docs.filter((d) => d.is_public);
+    const month = new Date().getMonth();
+    const thisMonth = docs.filter((d) => d.created_at && new Date(d.created_at).getMonth() === month && new Date(d.created_at).getFullYear() === new Date().getFullYear());
+    const name = (store.profile && store.profile.display_name) || "게스트";
+    const today = new Date();
+    const yo = ["일", "월", "화", "수", "목", "금", "토"][today.getDay()];
+    const counts = {};
+    docs.forEach((d) => { counts[d.category] = (counts[d.category] || 0) + 1; });
+    const maxCount = Math.max(1, ...Object.values(counts));
+
+    $("#viewHome").innerHTML = `
+      <div class="home-hero">
+        <div>
+          <h1>안녕하세요, ${U.esc(name)} 님</h1>
+
+          <p>${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일 (${yo}) · 2027 성애원 아동자치회 문서 현황입니다.</p>
+          <div class="hero-actions">
+            <button class="btn white" data-ha="new"><svg class="ic"><use href="#i-plus"/></svg>새 문서</button>
+            <button class="btn" data-ha="import"><svg class="ic"><use href="#i-upload"/></svg>파일 불러오기</button>
+            <button class="btn" data-ha="ai"><svg class="ic"><use href="#i-sparkle"/></svg>AI 도우미</button>
+            <button class="btn" data-ha="backup"><svg class="ic"><use href="#i-shield"/></svg>백업</button>
+          </div>
+        </div>
+        <div class="hero-quote">함께 만드는 더 좋은 성애원</div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card"><span class="lab"><svg class="ic"><use href="#i-doc"/></svg>전체 문서</span><b>${docs.length}<small>건</small></b></div>
+        <div class="stat-card blue"><span class="lab"><svg class="ic"><use href="#i-plus"/></svg>이번 달 작성</span><b>${thisMonth.length}<small>건</small></b></div>
+        <div class="stat-card warn"><span class="lab"><svg class="ic"><use href="#i-approve"/></svg>결재 대기</span><b>${pending.length}<small>건</small></b></div>
+        <div class="stat-card ok"><span class="lab"><svg class="ic"><use href="#i-check"/></svg>승인 완료 · 공개</span><b>${approved.length + pub.length}<small>건</small></b></div>
+      </div>
+
+      <div class="home-grid">
+        <div>
+          <div class="panel-card">
+            <div class="panel-card-head"><svg class="ic"><use href="#i-clock"/></svg>최근 문서<span class="spacer"></span><button class="link-btn" data-ha="recent">전체 보기 ›</button></div>
+            <div class="panel-card-body">
+              ${docs.slice(0, 6).map((d) => `
+                <button class="mini-doc" data-doc="${d.id}">
+                  <span class="f-ico ${fileKind(d)}"><svg class="ic"><use href="#${fileIcon(d)}"/></svg></span>
+                  <span class="md-txt"><span class="md-title">${U.esc(d.title || "제목 없는 문서")}</span>
+                  <span class="md-sub">${cat(d.category).short} · ${U.esc(d.author_name || "")} · ${U.koDate(d.updated_at)}</span></span>
+                  ${statusBadge(d.status)}
+                </button>`).join("") || `<p class="empty-hint">아직 문서가 없습니다. 새 문서로 시작하세요.</p>`}
+            </div>
+          </div>
+          <div class="panel-card">
+            <div class="panel-card-head"><svg class="ic"><use href="#i-approve"/></svg>결재 대기 문서<span class="spacer"></span><button class="link-btn" data-ha="approvals">결재 관리 ›</button></div>
+            <div class="panel-card-body">
+              ${pending.slice(0, 5).map((d) => `
+                <button class="mini-doc" data-doc="${d.id}">
+                  <span class="f-ico doc"><svg class="ic"><use href="#i-approve"/></svg></span>
+                  <span class="md-txt"><span class="md-title">${U.esc(d.title || "")}</span>
+                  <span class="md-sub">${cat(d.category).short} · ${U.esc(d.author_name || "")} · ${U.koDate(d.updated_at)}</span></span>
+                  ${statusBadge(d.status)}
+                </button>`).join("") || `<p class="empty-hint">결재를 기다리는 문서가 없습니다.</p>`}
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="panel-card">
+            <div class="panel-card-head"><svg class="ic"><use href="#i-folder"/></svg>분류별 문서 현황</div>
+            <div class="panel-card-body cat-bars">
+              ${CATS.map((c) => `
+                <div class="cat-bar">
+                  <span class="cbl" title="${U.esc(c.name)}">${c.id}. ${U.esc(c.short)}</span>
+                  <span class="cbt"><i style="width:${Math.round(((counts[c.id] || 0) / maxCount) * 100)}%"></i></span>
+                  <span class="cbn">${counts[c.id] || 0}</span>
+                </div>`).join("")}
+            </div>
+          </div>
+          <div class="panel-card">
+            <div class="panel-card-head"><svg class="ic"><use href="#i-doc"/></svg>바로가기</div>
+            <div class="panel-card-body" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px">
+              ${MENUS.filter((m) => !["home", "docs"].includes(m.key)).map((m) => `
+                <button class="btn sm" style="justify-content:flex-start" data-ha="menu:${m.key}"><svg class="ic"><use href="#${m.icon}"/></svg>${m.label}</button>`).join("")}
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    $$("#viewHome [data-ha]").forEach((b) => b.addEventListener("click", () => {
+      const v = b.dataset.ha;
+      if (v === "new") newDoc();
+      else if (v === "import") openOpenDialog({ tab: "local" });
+      else if (v === "ai") openAi();
+      else if (v === "backup") openBackup();
+      else if (v === "recent") openRecentAll();
+      else if (v === "approvals") setView("approvals");
+      else if (v.startsWith("menu:")) setView(v.slice(5));
+    }));
+    bindDocCards($("#viewHome"));
+  };
+
+  /* =====================================================================
+     분류별 문서 목록
+     ===================================================================== */
   const docsInView = () => {
-    const cid = App.state.categoryId;
-    let rows = store.docIndex.filter((d) => d.category === cid);
-    if (App.state.folderId) {
-      const ids = folderDescendants(App.state.folderId);
+    let rows = store.docIndex.filter((d) => d.category === S.categoryId && inYear(d));
+    if (S.folderId) {
+      const ids = folderDescendants(S.folderId);
       rows = rows.filter((d) => d.folder_id && ids.has(d.folder_id));
     }
     return rows;
   };
 
-  const docRowHTML = (d) => {
-    const st = STATUS[d.status] || STATUS.draft;
-    const isOpen = App.state.doc && App.state.doc.id === d.id;
-    return `<button class="doc-row${isOpen ? " active" : ""}" data-doc="${d.id}">
-      <span class="doc-row-top">
-        <span class="doc-row-title">${U.esc(d.title || "제목 없는 문서")}</span>
-        ${d.is_public ? '<span class="dot-public" title="공개 문서">공개</span>' : ""}
-      </span>
-      <span class="doc-row-meta">
-        <span class="badge ${st.cls}">${st.label}</span>
-        <span>${U.koDate(d.updated_at)}</span>
-        <span>${U.esc(d.author_name || "")}</span>
-      </span>
-    </button>`;
-  };
-
-  const renderDocList = () => {
+  const renderCategory = () => {
+    const c = cat(S.categoryId);
     const rows = docsInView();
-    $("#doclistTitle").textContent = App.state.folderId
-      ? (store.folders.find((f) => f.id === App.state.folderId) || {}).name || "문서"
-      : cat(App.state.categoryId).short;
-    $("#doclistCount").textContent = rows.length;
-    $("#docList").innerHTML = rows.length
-      ? rows.map(docRowHTML).join("")
-      : `<div class="empty-hint">${store.isActive() ? "문서가 없습니다. ‘새 문서’로 시작하세요." : "공개된 문서가 없습니다."}</div>`;
-    $$("#docList .doc-row").forEach((b) => b.addEventListener("click", () => openDoc(b.dataset.doc)));
+    const folder = S.folderId ? findFolder(S.folderId) : null;
+    const rootFolders = store.foldersOf(c.id, null);
+    $("#viewHub").innerHTML = `
+      <div class="hub-head">
+        <span class="hub-ico"><svg class="ic"><use href="#${c.icon}"/></svg></span>
+        <div>
+          <h1>${c.id}. ${U.esc(c.name)}</h1>
+          <p>${U.esc(c.desc)} · ${folder ? "폴더: " + U.esc(folder.name) : "전체 문서"} <b style="color:var(--navy)">${rows.length}</b>건</p>
+        </div>
+        <div class="hub-actions">
+          <button class="btn primary" id="catNew"><svg class="ic"><use href="#i-plus"/></svg>새 문서</button>
+          <button class="btn" id="catImport"><svg class="ic"><use href="#i-upload"/></svg>파일 불러오기</button>
+          <button class="btn" id="catAi"><svg class="ic"><use href="#i-sparkle"/></svg>AI 초안</button>
+        </div>
+      </div>
+      <div class="hub-tabs">
+        <button class="hub-tab${!S.folderId ? " active" : ""}" data-folder="">전체 문서</button>
+        ${rootFolders.map((f) => `<button class="hub-tab${S.folderId === f.id ? " active" : ""}" data-folder="${f.id}">${U.esc(f.name)}</button>`).join("")}
+      </div>
+      ${rows.length ? `<div class="doc-grid">${rows.map(docCard).join("")}</div>` : `
+        <div class="empty-panel"><b>문서가 없습니다</b>
+          ${store.isActive() ? "‘새 문서’로 새로 쓰거나, 내 기기 파일을 불러와 바로 편집할 수 있습니다." : "로그인하면 문서를 작성할 수 있습니다."}
+        </div>`}`;
+    $$("#viewHub [data-folder]").forEach((b) => b.addEventListener("click", () => {
+      S.folderId = b.dataset.folder || null;
+      renderTree();
+      renderCategory();
+    }));
+    $("#catNew").addEventListener("click", () => newDoc());
+    $("#catImport").addEventListener("click", () => openOpenDialog({ tab: "local", category: c.id }));
+    $("#catAi").addEventListener("click", () => openAi());
+    bindDocCards($("#viewHub"));
   };
 
   /* =====================================================================
-     문서 열기 · 새 문서
+     메뉴별 허브
      ===================================================================== */
-  const openDoc = async (id) => {
-    if (App.state.doc && App.state.doc.id !== id && App.state.dirty) {
+  const HUB = {
+    meetings: {
+      title: "회의 관리", icon: "i-calendar", cats: [1, 7],
+      desc: "자치회의록(1번)과 회의 결과(7번)를 함께 봅니다. 회의록 초안은 AI 도우미로 만들 수 있어요.",
+      actions: [
+        { label: "새 회의록", icon: "i-plus", primary: true, run: () => newDoc({ category: 1 }) },
+        { label: "회의록 AI 초안", icon: "i-sparkle", run: () => { S.categoryId = 1; openAi("draft"); } }
+      ]
+    },
+    agenda: {
+      title: "안건 관리", icon: "i-clipboard", cats: [7],
+      desc: "안건별 결정 사항·담당자·처리 기한·진행 상태를 표로 정리합니다.",
+      actions: [
+        { label: "안건 결과 입력", icon: "i-table", primary: true, run: () => newDoc({ category: 7 }) },
+        { label: "안건 결과 문서 보기", icon: "i-folder-open", run: () => { S.categoryId = 7; S.folderId = null; setView("category"); } }
+      ]
+    },
+    staff: {
+      title: "임원 관리", icon: "i-users", cats: [5],
+      desc: "회장·부회장·서기·회계 임원서류와 임명장, 후보 등록 서류를 관리합니다.",
+      actions: [
+        { label: "임원서류 등록", icon: "i-plus", primary: true, run: () => newDoc({ category: 5 }) },
+        { label: "구성원·권한 관리", icon: "i-users", admin: true, run: () => window.Admin && Admin.open() }
+      ]
+    },
+    election: {
+      title: "선거 관리", icon: "i-ballot", cats: [5],
+      desc: "후보 서류와 선거 결과를 보관하고, 실제 투표는 자치회 선거 앱에서 진행합니다.",
+      actions: [
+        { label: "투표 앱 열기", icon: "i-ballot", primary: true, run: () => window.open("https://sungae-vote.github.io/", "_blank", "noopener") },
+        { label: "후보 서류 등록", icon: "i-plus", run: () => newDoc({ category: 5 }) }
+      ]
+    },
+    notice: {
+      title: "공지 관리", icon: "i-megaphone", cats: [2],
+      desc: "게시용 자치회의록(2번)과 공지문을 관리합니다. 게시용 문서는 공개 표시되어 누구나 열람할 수 있습니다.",
+      actions: [
+        { label: "공지문 작성", icon: "i-plus", primary: true, run: () => newDoc({ category: 2 }) },
+        { label: "공지문 AI 작성", icon: "i-sparkle", run: () => { S.categoryId = 2; openAi("notice"); } }
+      ]
+    },
+    projects: {
+      title: "사업 관리", icon: "i-briefcase", cats: [8, 9],
+      desc: "컴패션 에토 후원 사업(8번)과 프로그램 계획서·보고서(9번)를 관리합니다.",
+      actions: [
+        { label: "계획서 작성", icon: "i-plus", primary: true, run: () => newDoc({ category: 9 }) },
+        { label: "계획서 AI 작성", icon: "i-sparkle", run: () => { S.categoryId = 9; openAi("plan"); } }
+      ]
+    },
+    handover: {
+      title: "인수인계", icon: "i-handover", cats: [3, 4],
+      desc: "아동생활 규칙(3번)과 자치회칙(4번), 개정 이력과 인수인계 자료를 한 곳에 모았습니다.",
+      actions: [
+        { label: "규칙·회칙 문서", icon: "i-folder-open", primary: true, run: () => { S.categoryId = 3; S.folderId = null; setView("category"); } },
+        { label: "인수인계 묶음 내려받기", icon: "i-download", run: () => exportBundle([3, 4], "인수인계") }
+      ]
+    }
+  };
+
+  const renderHub = (name) => {
+    const cfg = HUB[name];
+    if (!cfg) { setView("docs"); return; }
+    const totalDocs = cfg.cats.reduce((n, cid) => n + docsByCat(cid).length, 0);
+    $("#viewHub").innerHTML = `
+      <div class="hub-head">
+        <span class="hub-ico"><svg class="ic"><use href="#${cfg.icon}"/></svg></span>
+        <div>
+          <h1>${cfg.title}</h1>
+          <p>${cfg.desc} <b style="color:var(--navy)">${totalDocs}</b>건</p>
+        </div>
+        <div class="hub-actions">
+          ${cfg.actions.map((a, i) => `<button class="btn${a.primary ? " primary" : ""}" data-hact="${i}"><svg class="ic"><use href="#${a.icon}"/></svg>${a.label}</button>`).join("")}
+        </div>
+      </div>
+      ${cfg.cats.map((cid) => {
+        const c = cat(cid);
+        const rows = docsByCat(cid);
+        return `
+          <div class="hub-section-title">${cid}. ${U.esc(c.name)} <span class="count">${rows.length}</span>
+            <span class="spacer"></span>
+            <button class="link-btn" data-gocat="${cid}">전체 보기 ›</button>
+          </div>
+          ${rows.length ? `<div class="doc-grid">${rows.slice(0, 6).map(docCard).join("")}</div>`
+            : `<div class="empty-panel"><b>${U.esc(c.short)} 문서가 없습니다</b>‘새 문서’를 눌러 작성하거나 파일을 불러와 주세요.</div>`}`;
+      }).join("")}`;
+    $$("#viewHub [data-hact]").forEach((b) => b.addEventListener("click", () => cfg.actions[Number(b.dataset.hact)].run()));
+    $$("#viewHub [data-gocat]").forEach((b) => b.addEventListener("click", () => { S.categoryId = Number(b.dataset.gocat); S.folderId = null; setView("category"); }));
+    bindDocCards($("#viewHub"));
+  };
+
+  /* ---------------- 결재 관리 ---------------- */
+  const renderApprovals = () => {
+    const docs = store.docIndex.filter(inYear);
+    const pending = docs.filter((d) => ["requested", "reviewing"].includes(d.status));
+    const draft = docs.filter((d) => ["draft", "rejected"].includes(d.status));
+    const done = docs.filter((d) => d.status === "approved");
+    const section = (title, rows, empty) => `
+      <div class="hub-section-title">${title} <span class="count">${rows.length}</span></div>
+      ${rows.length ? `<div class="doc-grid">${rows.slice(0, 12).map(docCard).join("")}</div>` : `<div class="empty-panel">${empty}</div>`}`;
+    $("#viewHub").innerHTML = `
+      <div class="hub-head">
+        <span class="hub-ico"><svg class="ic"><use href="#i-approve"/></svg></span>
+        <div>
+          <h1>결재 관리</h1>
+          <p>담당 → 자치회장 → 과장 → 국장 → 원장 순서로 결재합니다. 문서를 열어 승인·반려할 수 있습니다.</p>
+        </div>
+        <div class="hub-actions">
+          <button class="btn primary" id="apvNew"><svg class="ic"><use href="#i-plus"/></svg>새 문서</button>
+        </div>
+      </div>
+      <div class="inline-note"><svg class="ic"><use href="#i-approve"/></svg><span>결재 대기 문서를 열고 편집기 위 결재선에서 <b>승인</b> 또는 <b>반려</b>를 누르면 처리됩니다. 작성자는 <b>결재 요청</b>으로 상신합니다.</span></div>
+      ${section("결재 대기", pending, "결재를 기다리는 문서가 없습니다.")}
+      ${section("작성 중 · 반려", draft, "작성 중인 문서가 없습니다.")}
+      ${section("승인 완료", done, "승인 완료된 문서가 없습니다.")}`;
+    $("#apvNew").addEventListener("click", () => newDoc());
+    bindDocCards($("#viewHub"));
+  };
+
+  /* ---------------- 회계 관리 ---------------- */
+  const renderFinance = () => {
+    const rows = docsByCat(6);
+    $("#viewHub").innerHTML = `
+      <div class="hub-head">
+        <span class="hub-ico"><svg class="ic"><use href="#i-wallet"/></svg></span>
+        <div>
+          <h1>회계 관리</h1>
+          <p>자치회 통장정리 사용 내역(6번) 원장입니다. 수입·지출·잔액이 자동 계산됩니다. <b style="color:var(--navy)">${rows.length}</b>건</p>
+        </div>
+        <div class="hub-actions">
+          <button class="btn primary" id="finNew"><svg class="ic"><use href="#i-plus"/></svg>장부 만들기</button>
+          <button class="btn" id="finOpen"><svg class="ic"><use href="#i-folder-open"/></svg>통장정리 목록</button>
+        </div>
+      </div>
+      <div class="stat-grid" id="finStats">
+        <div class="stat-card"><span class="lab">기초 잔액 합계</span><b id="finOpening">-</b></div>
+        <div class="stat-card ok"><span class="lab">수입 합계</span><b id="finIncome">-</b></div>
+        <div class="stat-card warn"><span class="lab">지출 합계</span><b id="finExpense">-</b></div>
+        <div class="stat-card blue"><span class="lab">현재 잔액 합계</span><b id="finBalance">-</b></div>
+      </div>
+      ${rows.length ? `<div class="doc-grid">${rows.map(docCard).join("")}</div>` : `<div class="empty-panel"><b>통장정리 문서가 없습니다</b>‘장부 만들기’로 새 장부를 만들면 일자·적요·금액을 넣어 잔액이 자동 계산됩니다.</div>`}`;
+    $("#finNew").addEventListener("click", () => newDoc({ category: 6 }));
+    $("#finOpen").addEventListener("click", () => { S.categoryId = 6; S.folderId = null; setView("category"); });
+    bindDocCards($("#viewHub"));
+
+    (async () => {
+      let opening = 0, income = 0, expense = 0, balance = 0, n = 0;
+      for (const d of rows.slice(0, 12)) {
+        try {
+          const full = await store.getDoc(d.id);
+          const grid = full && full.meta && full.meta.grid;
+          if (!grid || grid.type !== "ledger") continue;
+          const t = Editor.gridTotals(grid);
+          opening += t.opening; income += t.income; expense += t.expense; balance += t.balance; n++;
+        } catch (e) { /* 무시 */ }
+      }
+      const fmt = (v) => v.toLocaleString("ko-KR") + "원";
+      if ($("#finOpening") && n) {
+        $("#finOpening").textContent = fmt(opening);
+        $("#finIncome").textContent = fmt(income);
+        $("#finExpense").textContent = fmt(expense);
+        $("#finBalance").textContent = fmt(balance);
+      } else if ($("#finOpening")) {
+        $("#finOpening").textContent = "0원"; $("#finIncome").textContent = "0원";
+        $("#finExpense").textContent = "0원"; $("#finBalance").textContent = "0원";
+      }
+    })();
+  };
+
+  /* ---------------- 자료실 ---------------- */
+  const renderArchive = () => {
+    $("#viewHub").innerHTML = `
+      <div class="hub-head">
+        <span class="hub-ico"><svg class="ic"><use href="#i-archive"/></svg></span>
+        <div>
+          <h1>자료실</h1>
+          <p>문서에 첨부된 파일을 모아 보고, 전체 문서를 JSON으로 백업하거나 복구합니다.</p>
+        </div>
+        <div class="hub-actions">
+          <button class="btn primary" id="arcBackup"><svg class="ic"><use href="#i-shield"/></svg>백업 · 복구</button>
+          <button class="btn" id="arcTrash"><svg class="ic"><use href="#i-trash"/></svg>휴지통</button>
+          <button class="btn" id="arcImport"><svg class="ic"><use href="#i-upload"/></svg>파일 불러오기</button>
+        </div>
+      </div>
+      <div class="hub-section-title">첨부 파일 <span class="count" id="arcCount">…</span></div>
+      <div class="panel-card"><div class="panel-card-body" id="arcFiles"><p class="empty-hint">불러오는 중…</p></div></div>`;
+    $("#arcBackup").addEventListener("click", openBackup);
+    $("#arcTrash").addEventListener("click", openTrash);
+    $("#arcImport").addEventListener("click", () => openOpenDialog({ tab: "local" }));
+
+    (async () => {
+      let list = [];
+      try { list = await store.listAllAttachments(); } catch (e) { list = []; }
+      $("#arcCount").textContent = list.length;
+      $("#arcFiles").innerHTML = list.length ? list.map((a) => `
+        <div class="attach-row">
+          <span class="attach-ico">${/image/.test(a.mime) ? "🖼" : /pdf/.test(a.mime) ? "📄" : "📎"}</span>
+          <span class="attach-name">${U.esc(a.name)}<em>${U.bytes(a.size_bytes)} · ${U.esc(a.uploader_name || "")} · ${U.koDate(a.created_at)}</em></span>
+          <span class="attach-btns">
+            <a class="mini" href="${U.attr(store.fileUrl(a.storage_path))}" target="_blank" rel="noopener" download="${U.attr(a.name)}">내려받기</a>
+          </span>
+        </div>`).join("") : `<p class="empty-hint">첨부된 파일이 없습니다. 문서 편집기에서 ‘첨부’로 파일을 올릴 수 있습니다.</p>`;
+    })();
+  };
+
+  /* =====================================================================
+     문서 열기 · 새 문서 · 저장
+     ===================================================================== */
+  const openDoc = async (id, opts = {}) => {
+    if (S.doc && S.doc.id !== id && S.dirty) {
       try { await saveDoc(true); } catch (e) { console.warn(e); }
     }
     try {
       const d = await store.getDoc(id);
       if (!d || d.deleted_at) { U.toast("문서를 찾을 수 없습니다."); return; }
-      App.state.doc = d;
-      App.state.categoryId = d.category;
-      App.state.folderId = d.folder_id || null;
-      App.state.dirty = false;
+      S.doc = d;
+      S.categoryId = d.category;
+      S.folderId = d.folder_id || null;
+      S.dirty = false;
       localStorage.setItem("hub.lastDoc", d.id);
+      setView("docs", { silent: true });
       Editor.setDoc(d);
       $("#docTitle").value = d.title || "";
       $("#chkPublic").checked = !!d.is_public;
       $("#badgePublic").hidden = !d.is_public;
       setStatusBadge(d.status);
-      renderCategories();
-      renderFolders();
-      renderDocList();
+      renderTree();
+      renderRecent();
       renderDocMeta();
       renderApproval();
       updateAttachCount();
@@ -302,7 +858,7 @@
       loadAiFieldsFromDoc();
       setSaveState("불러옴 · " + U.nowTime(), "ok");
       subscribeCurrentDoc(d.id);
-      if (window.innerWidth < 900) setMobileTab("editor");
+      if (window.innerWidth < 900) setMobileTab("doc");
     } catch (e) {
       console.error(e);
       U.toast("문서를 여는 중 오류: " + e.message, "error");
@@ -310,22 +866,23 @@
   };
 
   const showEmptyDoc = () => {
-    App.state.doc = null;
-    Editor.setDoc({ title: "", body_html: `<div class="doc-placeholder">왼쪽 목록에서 문서를 선택하거나 <b>+ 새 문서</b>를 눌러 시작하세요.<br><span>문서를 열면 여기에 A4 용지 형태로 표시됩니다. 가운데 AI 도우미로 초안을 만들 수 있습니다.</span></div>`, category: App.state.categoryId, meta: {} });
+    S.doc = null;
+    Editor.setDoc({ title: "", body_html: `<div class="doc-placeholder">왼쪽 <b>문서 분류</b>에서 분류·폴더를 고르거나 <b>+ 새 문서</b>를 눌러 시작하세요.<br><span>문서를 열면 이 자리에 A4 용지로 표시됩니다. 상단 <b>AI 도우미</b>로 초안을 만들 수도 있습니다.</span></div>`, category: S.categoryId, meta: {} });
     $("#docTitle").value = "";
-    $("#metaCategory").textContent = cat(App.state.categoryId).short;
+    $("#metaCategory").textContent = cat(S.categoryId).short;
     $("#metaDates").textContent = "";
     $("#approvalLine").innerHTML = "";
     $("#badgePublic").hidden = true;
     setStatusBadge(null);
+    renderDocMeta();
     renderAuthState();
   };
 
-  const newDoc = async (preset) => {
+  const newDoc = async (preset = {}) => {
     if (!store.isActive() || !store.isStaff()) {
       U.toast("문서 작성은 승인된 임원만 가능합니다."); openAuthModal(); return;
     }
-    const cid0 = (preset && preset.category) || App.state.categoryId;
+    const cid0 = preset.category || (preset.folderCategory) || S.categoryId;
     const c = cat(cid0);
     const folderOpts = store.foldersOf(cid0, null).map((f) => `<option value="${f.id}">${U.esc(f.name)}</option>`).join("");
     const body = U.el("div", { class: "form" });
@@ -333,7 +890,7 @@
       <label class="form-label">분류</label>
       <select class="input" id="ndCat">${CATS.map((x) => `<option value="${x.id}"${x.id === cid0 ? " selected" : ""}>${x.id}. ${U.esc(x.name)}</option>`).join("")}</select>
       <label class="form-label">하위 폴더</label>
-      <select class="input" id="ndFolder"><option value="">(폴더 없음)</option>${folderOpts}</select>
+      <select class="input" id="ndFolder"><option value="${preset.folderId || ""}">(폴더 없음)</option>${folderOpts}</select>
       <label class="form-label">문서 유형</label>
       <select class="input" id="ndType">${c.docTypes.map((t) => `<option>${U.esc(t)}</option>`).join("")}</select>
       <label class="form-label">제목</label>
@@ -353,20 +910,21 @@
             const wantAi = $("#ndAi") ? $("#ndAi").checked : true;
             const d = await store.newDoc({ category, folderId, title, docType, meta: { page: {}, info: {} } });
             await store.loadDocIndex();
-            App.state.categoryId = category;
-            App.state.folderId = folderId;
+            S.categoryId = category;
+            S.folderId = folderId;
             await openDoc(d.id);
-            U.toast("새 문서를 만들었습니다.");
             if (wantAi && !d.body_html) {
               renderAiFields();
               const draft = AI.route("draft", buildAiCtx());
               Editor.setHTML(draft.html);
               if (category === 6 || category === 7) {
-                Editor.ensureGrid(App.state.doc);
+                Editor.ensureGrid(S.doc);
                 Editor.syncGridToBody();
               }
               await saveDoc(true);
             }
+            renderTree();
+            U.toast("새 문서를 만들었습니다.");
           } catch (e) { U.toast("생성 실패: " + e.message, "error"); }
         } }
       ],
@@ -382,25 +940,23 @@
     });
   };
 
-  /* =====================================================================
-     저장
-     ===================================================================== */
   const setSaveState = (text, kind) => {
     const el = $("#saveState");
-    el.textContent = text || "";
-    el.className = "save-state" + (kind ? " " + kind : "");
+    if (el) { el.textContent = text || ""; el.className = "save-state" + (kind ? " " + kind : ""); }
     const info = $("#statusDocInfo");
     if (info) info.textContent = text || "";
+    const tb = $("#docStateText");
+    if (tb) tb.textContent = text || "";
   };
 
   const canEditCurrent = () => store.isActive() && store.isStaff() &&
-    (!App.state.doc || store.canWriteCategory(App.state.doc.category));
+    (!S.doc || store.canWriteCategory(S.doc.category));
 
   const saveDoc = async (silent) => {
-    const d = App.state.doc;
-    if (!d || !canEditCurrent()) return;
-    if (App.state.saving) return;
-    App.state.saving = true;
+    const d = S.doc;
+    if (!d || !canEditCurrent()) return false;
+    if (S.saving) return false;
+    S.saving = true;
     setSaveState("저장 중…", "busy");
     try {
       const patch = {
@@ -413,43 +969,41 @@
           grid: (d.meta && d.meta.grid) || undefined
         })
       };
-      if (isRuleCat(d.category)) patch.meta.revision = d.meta && d.meta.revision ? d.meta.revision : defaultRevision();
+      if (isRuleCat(d.category)) patch.meta.revision = (d.meta && d.meta.revision) ? d.meta.revision : defaultRevision();
       const saved = await store.saveDoc(d.id, patch);
-      App.state.doc = Object.assign(d, saved);
-      App.state.dirty = false;
-      App.state.lastSavedAt = new Date();
+      S.doc = Object.assign(d, saved);
+      S.dirty = false;
+      S.lastSavedAt = new Date();
       setSaveState("저장됨 · " + U.nowTime(), "ok");
       $("#badgePublic").hidden = !saved.is_public;
       $("#metaDates").textContent = metaDatesText(saved);
-      // 인덱스 갱신
       const idx = store.docIndex.find((x) => x.id === saved.id);
       if (idx) Object.assign(idx, { title: saved.title, updated_at: saved.updated_at, status: saved.status });
-      else { store.docIndex.unshift(saved); }
-      renderDocList();
-      // 수정 이력 스냅샷
+      else store.docIndex.unshift(saved);
+      renderRecent();
       store.saveVersion(saved, "자동 저장").catch(() => {});
       if (!silent) U.toast("저장했습니다.");
+      return true;
     } catch (e) {
       console.error(e);
       setSaveState("저장 실패", "error");
       U.toast("저장 실패: " + e.message, "error");
-    } finally {
-      App.state.saving = false;
-    }
+      return false;
+    } finally { S.saving = false; }
   };
 
   const autosave = U.debounce(() => { if (canEditCurrent()) saveDoc(true); }, 1400);
   const autosaveTitle = U.debounce(() => { if (canEditCurrent()) saveDoc(true); }, 900);
 
   const subscribeCurrentDoc = (id) => {
-    if (App.state.unsubscribe) { App.state.unsubscribe(); App.state.unsubscribe = null; }
-    App.state.unsubscribe = store.subscribeDoc(id, (row) => {
-      if (!row || !App.state.doc || row.id !== App.state.doc.id) return;
-      if (row.updated_at === App.state.doc.updated_at) return;
-      if (!App.state.dirty) {
+    if (S.unsubscribe) { S.unsubscribe(); S.unsubscribe = null; }
+    S.unsubscribe = store.subscribeDoc(id, (row) => {
+      if (!row || !S.doc || row.id !== S.doc.id) return;
+      if (row.updated_at === S.doc.updated_at) return;
+      if (!S.dirty) {
         store.getDoc(id).then((full) => {
           if (!full) return;
-          App.state.doc = full;
+          S.doc = full;
           Editor.setDoc(full);
           $("#docTitle").value = full.title;
           renderDocMeta();
@@ -467,26 +1021,37 @@
      ===================================================================== */
   const metaDatesText = (d) => d ? `작성 ${U.koDate(d.created_at)} · 수정 ${U.relTime(d.updated_at)}` : "";
 
+  const renderDocChrome = () => {
+    if (S.doc) renderDocMeta();
+  };
+
   const renderDocMeta = () => {
-    const d = App.state.doc;
-    if (!d) return;
-    $("#metaCategory").textContent = `${d.category}. ${cat(d.category).short}`;
-    const folder = store.folders.find((f) => f.id === d.folder_id);
+    const d = S.doc;
+    $("#metaCategory").textContent = d ? `${d.category}. ${cat(d.category).short}` : cat(S.categoryId).short;
+    const folder = d ? store.folders.find((f) => f.id === d.folder_id) : null;
     $("#btnMetaFolder").textContent = folder ? folder.name : "폴더 없음";
-    $("#metaDates").textContent = metaDatesText(d);
-    $("#badgePublic").hidden = !d.is_public;
-    $("#chkPublic").checked = !!d.is_public;
-    $("#btnLedgerPanel").hidden = !(isLedgerCat(d.category) || isActionCat(d.category));
-    $("#btnLedgerPanel").textContent = isLedgerCat(d.category) ? "통장 장부" : "안건 결과 입력";
-    $("#btnRevision").hidden = !isRuleCat(d.category);
-    $("#btnPublishCopy").hidden = !(store.isStaff() && d.category !== 2);
-    setStatusBadge(d.status);
+    $("#metaDates").textContent = d ? metaDatesText(d) : "";
+    if (d) {
+      $("#badgePublic").hidden = !d.is_public;
+      $("#chkPublic").checked = !!d.is_public;
+      $("#btnLedgerPanel").hidden = !(isLedgerCat(d.category) || isActionCat(d.category));
+      $("#btnLedgerPanel").textContent = isLedgerCat(d.category) ? "통장 장부" : "안건 결과 입력";
+      $("#btnRevision").hidden = !isRuleCat(d.category);
+      $("#btnPublishCopy").hidden = !(store.isStaff() && d.category !== 2);
+      setStatusBadge(d.status);
+    } else {
+      $("#btnLedgerPanel").hidden = true;
+      $("#btnRevision").hidden = true;
+      $("#btnPublishCopy").hidden = true;
+    }
+    const req = $("#btnApprovalReq");
+    if (req) req.disabled = !(canEditCurrent() && d && ["draft", "rejected"].includes(d.status));
   };
 
   const setStatusBadge = (st) => {
     const s = STATUS[st] || { label: "새 문서", cls: "st-none" };
-    $("#badgeStatus").textContent = s.label;
-    $("#badgeStatus").className = "badge " + s.cls;
+    const el = $("#badgeStatus");
+    if (el) { el.textContent = s.label; el.className = "badge " + s.cls; }
   };
 
   const canDecideNow = (d) => {
@@ -501,7 +1066,7 @@
   };
 
   const renderApproval = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     const line = $("#approvalLine");
     if (!d) { line.innerHTML = ""; return; }
     const done = d.approval_step || 0;
@@ -526,7 +1091,6 @@
       }
     }
     actions += `<button class="btn sm ghost" id="btnApprovalLog">결재 이력</button>`;
-
     line.innerHTML = `<div class="appr-line">${chips}</div><div class="appr-actions">${actions}</div>`;
 
     const sub = $("#btnSubmitApproval");
@@ -542,9 +1106,9 @@
   };
 
   const submitApproval = async () => {
-    const d = App.state.doc;
-    if (!d) return;
-    if (App.state.dirty) await saveDoc(true);
+    const d = S.doc;
+    if (!d) { newDoc(); return; }
+    if (S.dirty) await saveDoc(true);
     try {
       await store.submitApproval(d.id);
       await refreshDoc(d.id);
@@ -553,7 +1117,7 @@
   };
 
   const decide = async (approve) => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d) return;
     const step = (d.approval_step || 0) + 1;
     const stepName = window.HUB_APPROVAL_STEPS.find((s) => s.step === step);
@@ -570,7 +1134,7 @@
   };
 
   const resetApproval = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d) return;
     if (!(await U.confirm("결재선을 초기화하고 ‘작성 중’으로 되돌릴까요?", "초기화"))) return;
     try { await store.resetApproval(d.id); await refreshDoc(d.id); U.toast("결재선을 초기화했습니다."); }
@@ -580,17 +1144,18 @@
   const refreshDoc = async (id) => {
     const d = await store.getDoc(id);
     if (!d) return;
-    App.state.doc = d;
+    S.doc = d;
     setStatusBadge(d.status);
     renderDocMeta();
     renderApproval();
     await store.loadDocIndex();
-    renderCategories();
-    renderDocList();
+    renderTree();
+    renderRecent();
+    renderMenu();
   };
 
   const showApprovalLog = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d) return;
     let rows = [];
     try { rows = await store.listApprovals(d.id); } catch (e) { U.toast(e.message, "error"); return; }
@@ -612,7 +1177,7 @@
      첨부 · 이력 · 장부
      ===================================================================== */
   const updateAttachCount = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d) { $("#attachCount").textContent = "0"; return; }
     try {
       const list = await store.listAttachments(d.id);
@@ -621,7 +1186,7 @@
   };
 
   const openAttachPanel = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d) { U.toast("문서를 먼저 선택하세요."); return; }
     const wrap = U.el("div", { class: "attach-panel" });
     const render = async () => {
@@ -644,23 +1209,7 @@
               </span>
             </div>`).join("") : `<p class="empty-hint">첨부된 파일이 없습니다.</p>`}
         </div>`;
-      wrap.querySelector("#attUpload").addEventListener("click", () => {
-        if (!store.isStaff()) return;
-        const input = $("#fileInput");
-        input.value = "";
-        input.onchange = async () => {
-          const files = Array.from(input.files || []);
-          if (!files.length) return;
-          U.toast(`${files.length}개 파일을 올리는 중…`);
-          for (const f of files) {
-            try { await store.addAttachment(d.id, f); } catch (e) { U.toast("업로드 실패: " + e.message, "error"); }
-          }
-          await updateAttachCount();
-          render();
-          U.toast("첨부했습니다.");
-        };
-        input.click();
-      });
+      wrap.querySelector("#attUpload").addEventListener("click", () => uploadAttachments(d, render));
       wrap.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
         const att = list.find((x) => x.id === b.dataset.del);
         if (!att) return;
@@ -677,6 +1226,24 @@
     U.drawer("첨부 파일", wrap);
   };
 
+  const uploadAttachments = (doc, after) => {
+    if (!store.isStaff()) return;
+    const input = $("#fileInput");
+    input.value = "";
+    input.onchange = async () => {
+      const files = Array.from(input.files || []);
+      if (!files.length) return;
+      U.toast(`${files.length}개 파일을 올리는 중…`);
+      for (const f of files) {
+        try { await store.addAttachment(doc.id, f); } catch (e) { U.toast("업로드 실패: " + e.message, "error"); }
+      }
+      await updateAttachCount();
+      if (after) after();
+      U.toast("첨부했습니다.");
+    };
+    input.click();
+  };
+
   const previewAttachment = (att) => {
     const url = store.fileUrl(att.storage_path);
     let bodyHTML;
@@ -687,8 +1254,8 @@
   };
 
   const openHistoryPanel = async () => {
-    const d = App.state.doc;
-    if (!d) return;
+    const d = S.doc;
+    if (!d) { U.toast("문서를 먼저 선택하세요."); return; }
     let list = [];
     try { list = await store.listVersions(d.id); } catch (e) { U.toast(e.message, "error"); return; }
     const wrap = U.el("div", { class: "history-panel" });
@@ -704,10 +1271,10 @@
       try {
         const v = await store.getVersion(b.dataset.restore);
         if (!v) return;
-        await store.saveVersion(Object.assign({}, App.state.doc), "복원 전 자동 보관", true);
+        await store.saveVersion(Object.assign({}, S.doc), "복원 전 자동 보관", true);
         Editor.setHTML(v.body_html);
         $("#docTitle").value = v.title || $("#docTitle").value;
-        Object.assign(App.state.doc.meta || {}, v.meta || {});
+        Object.assign(S.doc.meta || {}, v.meta || {});
         await saveDoc(true);
         renderDocMeta();
         U.closeDrawer();
@@ -717,10 +1284,9 @@
     U.drawer("수정 이력", wrap);
   };
 
-  /* ---------------- 장부 · 안건 표 ---------------- */
   const openGridPanel = () => {
-    const d = App.state.doc;
-    if (!d) return;
+    const d = S.doc;
+    if (!d) { U.toast("문서를 먼저 선택하세요."); return; }
     if (!isLedgerCat(d.category) && !isActionCat(d.category)) { U.toast("통장정리·회의결과 분류에서 사용할 수 있습니다."); return; }
     if (!store.isStaff()) { U.toast("장부 입력은 승인된 임원만 가능합니다."); return; }
     const grid = Editor.ensureGrid(d);
@@ -771,21 +1337,20 @@
             const box = wrap.querySelector(".ledger-totals");
             if (box) box.innerHTML = `<span>기초 잔액 <b>${t.opening.toLocaleString()}</b>원</span><span>수입 <b class="in">${t.income.toLocaleString()}</b>원</span><span>지출 <b class="out">${t.expense.toLocaleString()}</b>원</span><span>현재 잔액 <b class="bal">${t.balance.toLocaleString()}</b>원</span>`;
           }
-          App.state.dirty = true;
+          S.dirty = true;
         });
       });
       wrap.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => {
         grid.rows.splice(Number(b.dataset.del), 1);
-        App.state.dirty = true;
+        S.dirty = true;
         render();
       }));
-      const addBtn = wrap.querySelector("#addRow");
-      addBtn.addEventListener("click", () => {
+      wrap.querySelector("#addRow").addEventListener("click", () => {
         const row = {};
         schema.columns.forEach((c) => { row[c.key] = c.type === "select" ? c.options[0] : ""; });
         if (grid.type === "ledger") row.date = U.today();
         grid.rows.push(row);
-        App.state.dirty = true;
+        S.dirty = true;
         render();
         const inputs = wrap.querySelectorAll("tbody tr:last-child input");
         if (inputs[0]) inputs[0].focus();
@@ -793,7 +1358,7 @@
       const openInp = wrap.querySelector("#openingBal");
       if (openInp) openInp.addEventListener("change", () => {
         grid.opening = Number(String(openInp.value).replace(/[^\d.-]/g, "")) || 0;
-        App.state.dirty = true;
+        S.dirty = true;
         render();
       });
       wrap.querySelector("#syncGrid").addEventListener("click", async () => {
@@ -807,7 +1372,200 @@
   };
 
   /* =====================================================================
-     백업 · 휴지통 · 이동
+     파일 불러오기 (열기 → DB 문서 / 내 기기 파일)
+     ===================================================================== */
+  const openOpenDialog = (opts = {}) => {
+    const wrap = U.el("div", { class: "form" });
+    wrap.innerHTML = `
+      <div class="import-tabs">
+        <button data-itab="db" class="${opts.tab === "local" ? "" : "active"}"><svg class="ic"><use href="#i-doc"/></svg>보관 중인 문서</button>
+        <button data-itab="local" class="${opts.tab === "local" ? "active" : ""}"><svg class="ic"><use href="#i-upload"/></svg>내 기기 파일</button>
+      </div>
+      <div class="import-pane" id="paneDb"></div>
+      <div class="import-pane" id="paneLocal" ${opts.tab === "local" ? "" : "hidden"}></div>`;
+
+    const dbPane = wrap.querySelector("#paneDb");
+    const buildDb = () => {
+      dbPane.innerHTML = `<input class="input" id="dbPickSearch" placeholder="문서 제목으로 찾기" style="margin-bottom:10px">` +
+        CATS.map((c) => {
+          const rows = store.docIndex.filter((d) => d.category === c.id && inYear(d)).slice(0, 6);
+          if (!rows.length) return "";
+          return `<div class="picker-cat" data-cat="${c.id}"><h4>${c.id}. ${U.esc(c.name)}</h4>${rows.map((d) =>
+            `<button class="picker-row" data-doc="${d.id}"><span>${U.esc(d.title || "제목 없음")}</span><em>${U.koDate(d.updated_at)}</em></button>`).join("")}</div>`;
+        }).join("") || `<p class="empty-hint">문서가 없습니다. ‘내 기기 파일’에서 파일을 불러와 새 문서로 만들 수 있습니다.</p>`;
+      dbPane.querySelectorAll("[data-doc]").forEach((b) => b.addEventListener("click", () => { U.closeModal(); openDoc(b.dataset.doc); }));
+      const sq = dbPane.querySelector("#dbPickSearch");
+      sq.addEventListener("input", () => {
+        const q = sq.value.trim().toLowerCase();
+        dbPane.querySelectorAll(".picker-cat").forEach((box) => {
+          let any = false;
+          box.querySelectorAll(".picker-row").forEach((r) => {
+            const hit = !q || r.textContent.toLowerCase().includes(q);
+            r.style.display = hit ? "" : "none";
+            if (hit) any = true;
+          });
+          box.style.display = any ? "" : "none";
+        });
+      });
+    };
+    buildDb();
+
+    const localPane = wrap.querySelector("#paneLocal");
+    const catOpts = CATS.map((c) => `<option value="${c.id}"${(opts.category || S.categoryId) === c.id ? " selected" : ""}>${c.id}. ${U.esc(c.name)}</option>`).join("");
+    const canInsertCurrent = () => !!S.doc && canEditCurrent();
+    localPane.innerHTML = `
+      <div class="dropzone" id="dropZone" tabindex="0">
+        <div class="dz-ico"><svg class="ic"><use href="#i-upload"/></svg></div>
+        <b>파일을 여기로 끌어다 놓으세요</b>
+        <span>또는 눌러서 내 기기에서 선택 (한글·워드·텍스트·PDF)</span>
+      </div>
+      <div class="format-list">
+        <span class="format-chip"><b>.hwpx</b> 한글</span>
+        <span class="format-chip"><b>.docx</b> 워드</span>
+        <span class="format-chip"><b>.txt</b> 텍스트</span>
+        <span class="format-chip"><b>.md</b> 마크다운</span>
+        <span class="format-chip"><b>.html</b> 웹문서</span>
+        <span class="format-chip"><b>.csv</b> 표</span>
+        <span class="format-chip"><b>.pdf</b> PDF(글자 추출)</span>
+      </div>
+      <div class="import-options">
+        <label class="import-radio"><input type="radio" name="impMode" value="new" checked><span style="color:var(--text);font-weight:700">새 문서로 열기<span>불러온 내용을 새 문서로 저장하고 A4 편집기에서 바로 편집합니다.</span></span></label>
+        <label class="import-radio"><input type="radio" name="impMode" value="current" ${canInsertCurrent() ? "" : "disabled"}><span style="color:var(--text);font-weight:700">지금 문서에 넣기<span>${canInsertCurrent() ? "현재 문서 본문 끝에 내용을 붙입니다." : "편집 중인 문서가 있어야 사용할 수 있습니다."}</span></span></label>
+      </div>
+      <label class="form-label">분류</label>
+      <select class="input" id="impCat">${catOpts}</select>
+      <label class="form-label">하위 폴더</label>
+      <select class="input" id="impFolder"><option value="">(폴더 없음)</option></select>
+      <label class="form-label">문서 제목</label>
+      <input class="input" id="impTitle" placeholder="파일을 고르면 파일 이름으로 채워집니다">
+      <label class="switch inline" style="margin-top:6px"><input type="checkbox" id="impAttach"><span>원본 파일을 첨부파일로도 보관</span></label>
+      <div id="impStatus"></div>`;
+
+    const fillFolders = () => {
+      const cid = Number(localPane.querySelector("#impCat").value);
+      localPane.querySelector("#impFolder").innerHTML = `<option value="">(폴더 없음)</option>` +
+        store.foldersOf(cid, null).map((f) => `<option value="${f.id}">${U.esc(f.name)}</option>`).join("");
+    };
+    fillFolders();
+    localPane.querySelector("#impCat").addEventListener("change", fillFolders);
+
+    let pickedFile = null;
+    let parsed = null;
+
+    const statusBox = () => localPane.querySelector("#impStatus");
+    const choose = () => {
+      const input = $("#docFileInput");
+      input.value = "";
+      input.onchange = () => { if (input.files && input.files[0]) handleFile(input.files[0]); };
+      input.click();
+    };
+
+    const handleFile = async (file) => {
+      pickedFile = file; parsed = null;
+      statusBox().innerHTML = `<div class="import-spinner"><i></i><span>‘${U.esc(file.name)}’ 파일을 불러오는 중…</span></div>`;
+      if (!$("#impTitle").value.trim()) $("#impTitle").value = file.name.replace(/\.[^.]+$/, "");
+      try {
+        const res = await window.Importer.parse(file);
+        parsed = res;
+        statusBox().innerHTML = `
+          <div class="import-result">
+            <b>${U.esc(file.name)}</b> · ${U.bytes(file.size)} · ${res.chars.toLocaleString()}자 변환 완료<br>
+            문단·표를 편집 가능한 서식으로 옮겼습니다. 아래 <b>불러오기</b>를 누르면 편집기가 열립니다.
+            ${res.note ? `<br>${U.esc(res.note)}` : ""}
+            ${res.preview ? `<div class="import-preview">${U.esc(res.preview)}…</div>` : ""}
+          </div>`;
+      } catch (err) {
+        console.warn(err);
+        const isAttachCase = err.code === "PDF_NO_TEXT";
+        statusBox().innerHTML = `<div class="import-error"><b>${isAttachCase ? "텍스트를 추출할 수 없는 PDF입니다." : "불러오지 못했습니다."}</b><br>${U.esc(err.message || "")}
+          ${isAttachCase && S.doc && store.isStaff() ? `<div style="margin-top:8px"><button class="btn sm" id="attPdfNow">현재 문서 첨부로 연결</button></div>` : ""}
+        </div>`;
+        const attBtn = statusBox().querySelector("#attPdfNow");
+        if (attBtn) attBtn.addEventListener("click", async () => {
+          try {
+            await store.addAttachment(S.doc.id, file);
+            await updateAttachCount();
+            U.toast("현재 문서에 첨부로 연결했습니다.");
+            U.closeModal();
+          } catch (e) { U.toast("첨부 실패: " + e.message, "error"); }
+        });
+      }
+    };
+
+    const dz = localPane.querySelector("#dropZone");
+    dz.addEventListener("click", choose);
+    dz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
+    ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("drag"); }));
+    ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("drag"); }));
+    dz.addEventListener("drop", (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleFile(f);
+    });
+
+    wrap.querySelectorAll("[data-itab]").forEach((t) => t.addEventListener("click", () => {
+      wrap.querySelectorAll("[data-itab]").forEach((x) => x.classList.toggle("active", x === t));
+      wrap.querySelector("#paneDb").hidden = t.dataset.itab !== "db";
+      wrap.querySelector("#paneLocal").hidden = t.dataset.itab !== "local";
+    }));
+
+    U.modal({
+      title: "문서 열기 · 파일 불러오기",
+      wide: true,
+      body: wrap,
+      buttons: [
+        { label: "닫기", value: null },
+        { label: "불러오기", primary: true, value: "import", keepOpen: true, onClick: async () => {
+          if (wrap.querySelector("#paneLocal").hidden) return false;
+          if (!pickedFile || !parsed) { U.toast("먼저 파일을 선택해 주세요."); return false; }
+          const mode = wrap.querySelector('input[name="impMode"]:checked').value;
+          const catId = Number(localPane.querySelector("#impCat").value);
+          const folderId = localPane.querySelector("#impFolder").value || null;
+          const title = localPane.querySelector("#impTitle").value.trim() || pickedFile.name.replace(/\.[^.]+$/, "");
+          const attach = localPane.querySelector("#impAttach").checked;
+          try {
+            await applyImport(pickedFile, parsed, { mode, catId, folderId, title, attach });
+            U.closeModal();
+          } catch (e) { U.toast("불러오기 실패: " + e.message, "error"); }
+          return false;
+        } }
+      ],
+      onMount: () => {
+        if (opts.tab === "local") setTimeout(() => localPane.querySelector("#dropZone").focus(), 80);
+      }
+    });
+  };
+
+  const applyImport = async (file, parsed, { mode, catId, folderId, title, attach }) => {
+    if (mode === "current") {
+      if (!S.doc) { U.toast("먼저 문서를 열어 주세요."); return; }
+      if (!canEditCurrent()) { U.toast("이 문서를 편집할 권한이 없습니다."); return; }
+      Editor.insertHTML(parsed.html + "<p><br></p>");
+      await saveDoc(true);
+      if (attach) { try { await store.addAttachment(S.doc.id, file); await updateAttachCount(); } catch (e) { console.warn(e); } }
+      U.toast("현재 문서에 불러온 내용을 넣었습니다.");
+      return;
+    }
+    if (!store.isActive() || !store.isStaff()) {
+      U.toast("파일을 새 문서로 불러오려면 승인된 임원으로 로그인해 주세요.");
+      openAuthModal();
+      return;
+    }
+    const docType = "불러온 문서 (." + (window.Importer.extOf(file.name) || "file") + ")";
+    const d = await store.newDoc({ category: catId, folderId, title, docType, meta: { page: {}, info: {} } });
+    await store.saveDoc(d.id, { body_html: parsed.html, body_text: U.htmlToText(parsed.html) });
+    if (attach) {
+      try { await store.addAttachment(d.id, file); } catch (e) { console.warn(e); }
+    }
+    await store.loadDocIndex();
+    S.categoryId = Number(catId);
+    S.folderId = folderId;
+    renderTree();
+    await openDoc(d.id);
+    U.toast(`‘${title}’ 문서로 불러왔습니다. 내용을 바로 수정할 수 있습니다.`);
+  };
+
+  /* =====================================================================
+     백업 · 휴지통 · 이동 · 복제
      ===================================================================== */
   const exportBackup = async () => {
     if (!store.isActive()) { U.toast("백업은 로그인 후 사용할 수 있습니다."); return; }
@@ -816,13 +1574,11 @@
       const docs = await store.sb.from("hub_documents").select("*").is("deleted_at", null);
       if (docs.error) throw docs.error;
       const payload = {
-        app: "성애원 아동자치회 통합 문서관리 시스템",
-        version: 1,
+        app: "성애원 아동자치회 통합 문서관리 시스템", version: 1,
         exportedAt: new Date().toISOString(),
         exportedBy: (store.profile && store.profile.display_name) || "",
         categories: CATS.map((c) => ({ id: c.id, name: c.name })),
-        folders: store.folders,
-        documents: docs.data
+        folders: store.folders, documents: docs.data
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
@@ -834,13 +1590,29 @@
     } catch (e) { U.toast("백업 실패: " + e.message, "error"); }
   };
 
+  const exportBundle = async (cats, label) => {
+    if (!store.isActive()) { U.toast("내려받기는 로그인 후 사용할 수 있습니다."); return; }
+    try {
+      const docs = await store.sb.from("hub_documents").select("*").in("category", cats).is("deleted_at", null);
+      if (docs.error) throw docs.error;
+      const payload = { app: "성애원 아동자치회 통합 문서관리 시스템", bundle: label, exportedAt: new Date().toISOString(), documents: docs.data };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `성애원_${label}_${U.today()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      U.toast(`${label} 문서 ${docs.data.length}건을 내려받았습니다.`);
+    } catch (e) { U.toast("내려받기 실패: " + e.message, "error"); }
+  };
+
   const openBackup = () => {
     const body = U.el("div", { class: "form" });
     body.innerHTML = `
       <p class="hint">전체 문서·폴더·장부를 JSON 한 파일로 내려받거나, 백업 파일로 복구할 수 있습니다.</p>
       <div class="row gap">
-        <button class="btn primary" id="bkExport">전체 백업 내려받기</button>
-        <button class="btn" id="bkImport">백업 파일로 복구</button>
+        <button class="btn primary" id="bkExport"><svg class="ic"><use href="#i-download"/></svg>전체 백업 내려받기</button>
+        <button class="btn" id="bkImport"><svg class="ic"><use href="#i-upload"/></svg>백업 파일로 복구</button>
       </div>`;
     U.modal({
       title: "정기 백업 · 복구",
@@ -856,19 +1628,17 @@
             if (!f) return;
             if (!(await U.confirm("백업 파일의 문서를 새 문서로 복구합니다. 계속할까요?", "복구"))) return;
             try {
-              const text = await f.text();
-              const data = JSON.parse(text);
+              const data = JSON.parse(await f.text());
               let n = 0;
               for (const d of data.documents || []) {
-                const { data: row, error } = await store.sb.from("hub_documents").insert({
+                const { error } = await store.sb.from("hub_documents").insert({
                   category: d.category, title: d.title, doc_type: d.doc_type,
-                  body_html: d.body_html, body_text: d.body_text, meta: d.meta || {},
-                  is_public: false
+                  body_html: d.body_html, body_text: d.body_text, meta: d.meta || {}, is_public: false
                 }).select().single();
                 if (!error) n++;
               }
               await store.loadDocIndex();
-              renderCategories(); renderDocList();
+              renderTree(); renderRecent(); renderCurrentView();
               U.toast(`${n}건을 복구했습니다.`);
             } catch (e) { U.toast("복구 실패: " + e.message, "error"); }
           };
@@ -894,7 +1664,7 @@
       try {
         await store.restoreDoc(b.dataset.restore);
         await store.loadDocIndex();
-        renderCategories(); renderDocList();
+        renderTree(); renderRecent(); renderCurrentView();
         U.toast("복원했습니다.");
         openTrash();
       } catch (e) { U.toast(e.message, "error"); }
@@ -904,7 +1674,7 @@
       try {
         await store.hardDelete(b.dataset.purge);
         await store.loadDocIndex();
-        renderCategories(); renderDocList();
+        renderTree(); renderRecent(); renderCurrentView();
         U.toast("완전 삭제했습니다.");
         openTrash();
       } catch (e) { U.toast(e.message, "error"); }
@@ -913,7 +1683,7 @@
   };
 
   const moveDoc = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d || !store.isStaff()) return;
     const body = U.el("div", { class: "form" });
     body.innerHTML = `
@@ -928,8 +1698,7 @@
     fill(d.category);
     body.querySelector("#mvCat").addEventListener("change", (e) => fill(Number(e.target.value)));
     U.modal({
-      title: "문서 이동",
-      body,
+      title: "문서 이동", body,
       buttons: [
         { label: "취소", value: null },
         { label: "이동", primary: true, value: "ok", onClick: async () => {
@@ -938,10 +1707,10 @@
           if (!store.canWriteCategory(category)) { U.toast("그 분류에 쓸 권한이 없습니다."); return false; }
           try {
             const saved = await store.saveDoc(d.id, { category, folder_id });
-            App.state.doc = Object.assign(d, saved);
-            App.state.categoryId = category; App.state.folderId = folder_id;
+            S.doc = Object.assign(d, saved);
+            S.categoryId = category; S.folderId = folder_id;
             await store.loadDocIndex();
-            renderCategories(); renderFolders(); renderDocList(); renderDocMeta();
+            renderTree(); renderRecent(); renderDocMeta();
             U.toast("문서를 옮겼습니다.");
           } catch (e) { U.toast("이동 실패: " + e.message, "error"); }
         } }
@@ -950,7 +1719,7 @@
   };
 
   const duplicateDoc = async (doc, opts = {}) => {
-    const d = doc || App.state.doc;
+    const d = doc || S.doc;
     if (!d) return null;
     try {
       let body = d.body_html;
@@ -970,7 +1739,7 @@
       });
       await store.saveDoc(created.id, { body_html: body, body_text: U.htmlToText(body), is_public: !!opts.publish });
       await store.loadDocIndex();
-      renderCategories(); renderDocList();
+      renderTree(); renderRecent();
       return created;
     } catch (e) { U.toast("복제 실패: " + e.message, "error"); return null; }
   };
@@ -986,15 +1755,17 @@
   };
 
   const publishCopy = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d) return;
     if (!(await U.confirm("이 문서를 개인정보를 가린 ‘게시용’ 문서로 복제할까요?\n복제본은 2번 분류(게시용 회의록)에 공개 문서로 만들어집니다.", "게시용 복제"))) return;
     const created = await duplicateDoc(d, { publish: true });
     if (created) { await openDoc(created.id); U.toast("게시용 문서를 만들었습니다. 개인정보 표시를 확인해 주세요."); }
   };
 
+  const defaultRevision = () => ({ type: "개정안", amendedOn: U.today(), effectiveOn: "", history: [] });
+
   const editRevision = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d) return;
     const rev = (d.meta && d.meta.revision) || defaultRevision();
     const body = U.el("div", { class: "form" });
@@ -1010,19 +1781,13 @@
       <label class="form-label">변경 이력 (한 줄에 하나)</label>
       <textarea class="input" id="rvHistory" rows="4">${U.esc((rev.history || []).map((h) => `${h.date || ""} ${h.note || ""}`.trim()).join("\n"))}</textarea>`;
     U.modal({
-      title: "개정 정보",
-      body,
+      title: "개정 정보", body,
       buttons: [
         { label: "취소", value: null },
         { label: "저장", primary: true, value: "ok", onClick: async () => {
           const history = body.querySelector("#rvHistory").value.split("\n").map((l) => l.trim()).filter(Boolean)
             .map((l) => ({ date: (l.match(/^\d{4}[-.]\s?\d{1,2}[-.]\s?\d{1,2}/) || [""])[0], note: l.replace(/^\d{4}[-.]\s?\d{1,2}[-.]\s?\d{1,2}\s?/, "") }));
-          const next = {
-            type: body.querySelector("#rvType").value,
-            amendedOn: body.querySelector("#rvAmend").value,
-            effectiveOn: body.querySelector("#rvEffect").value,
-            history
-          };
+          const next = { type: body.querySelector("#rvType").value, amendedOn: body.querySelector("#rvAmend").value, effectiveOn: body.querySelector("#rvEffect").value, history };
           d.meta = Object.assign({}, d.meta || {}, { revision: next });
           await saveDoc(true);
           U.toast("개정 정보를 저장했습니다.");
@@ -1031,11 +1796,22 @@
     });
   };
 
-  const defaultRevision = () => ({ type: "개정안", amendedOn: U.today(), effectiveOn: "", history: [] });
-
   /* =====================================================================
      AI 도우미
      ===================================================================== */
+  const openAi = (kind) => {
+    $("#aiDrawer").classList.add("show");
+    $("#aiDrawer").setAttribute("aria-hidden", "false");
+    $("#aiBackdrop").hidden = false;
+    renderAiFields();
+    if (kind) runAi(kind);
+  };
+  const closeAi = () => {
+    $("#aiDrawer").classList.remove("show");
+    $("#aiDrawer").setAttribute("aria-hidden", "true");
+    $("#aiBackdrop").hidden = true;
+  }
+
   const renderAiTools = () => {
     $("#aiTools").innerHTML = AI.KINDS.map((k) => `
       <button class="ai-tool" data-kind="${k.key}">
@@ -1047,6 +1823,7 @@
 
   const renderAiFields = () => {
     const box = $("#aiFieldsBody");
+    if (!box) return;
     box.innerHTML = AI.FIELDS.map((f) => {
       const val = (App.aiFields && App.aiFields[f.key]) || "";
       if (f.type === "textarea") {
@@ -1065,13 +1842,15 @@
   const toggleAiFields = (open) => {
     const body = $("#aiFieldsBody");
     const btn = $("#btnAiFieldsToggle");
+    if (!body || !btn) return;
     body.hidden = !open;
     btn.setAttribute("aria-expanded", String(open));
-    btn.querySelector(".caret").textContent = open ? "▾" : "▸";
+    const c = btn.querySelector(".caret");
+    if (c) c.textContent = open ? "▾" : "▸";
   };
 
   const loadAiFieldsFromDoc = () => {
-    const d = App.state.doc;
+    const d = S.doc;
     const saved = JSON.parse(localStorage.getItem("hub.aiFields") || "{}");
     const info = (d && d.meta && d.meta.info) || {};
     App.aiFields = Object.assign({}, saved, info);
@@ -1090,18 +1869,17 @@
 
   const setAiStatus = (text, cls) => {
     const el = $("#aiStatus");
-    el.textContent = text;
-    el.className = "pill " + (cls || "muted");
+    if (el) { el.textContent = text; el.className = "pill " + (cls || "muted"); }
   };
 
   const buildAiCtx = () => {
     const f = collectAiFields();
-    const d = App.state.doc;
+    const d = S.doc;
     return {
       ...f,
       title: f.title || (d && d.title) || $("#docTitle").value,
-      category: d ? cat(d.category) : cat(App.state.categoryId),
-      categoryId: d ? d.category : App.state.categoryId,
+      category: d ? cat(d.category) : cat(S.categoryId),
+      categoryId: d ? d.category : S.categoryId,
       docType: d ? d.doc_type : "",
       author: (store.profile && store.profile.display_name) || "자치회 서기",
       instruction: $("#aiInstruction").value.trim(),
@@ -1119,20 +1897,17 @@
       setAiStatus("결과 없음", "muted");
       return;
     }
-    App.state.aiKind = kind;
-    App.state.aiResult = result;
+    S.aiKind = kind;
+    S.aiResult = result;
     out.innerHTML = `<div class="ai-doc">${result.html}</div>`;
     $("#aiResultActions").hidden = false;
     setAiStatus(result.note || "완료", "ok");
-    $$("[data-ai-apply]").forEach((b) => {
-      b.hidden = false;
-      if (kind === "spell") b.hidden = b.dataset.aiApply !== "copy";
-    });
+    $$("[data-ai-apply]").forEach((b) => { b.hidden = false; });
   };
 
   const renderSpellResult = (issues) => {
     const out = $("#aiOutput");
-    App.state.aiKind = "spell";
+    S.aiKind = "spell";
     if (!issues.length) {
       out.innerHTML = `<div class="ai-empty ok">맞춤법·띄어쓰기 오류를 찾지 못했습니다. 👍</div>`;
       $("#aiResultActions").hidden = true;
@@ -1151,7 +1926,7 @@
             <span class="spell-ctx">…${U.esc(it.context)}…</span>
           </button>`).join("")}
       </div>`;
-    App.state.spellIssues = issues;
+    S.spellIssues = issues;
     $("#aiResultActions").hidden = false;
     $$("[data-ai-apply]").forEach((b) => { b.hidden = b.dataset.aiApply !== "copy"; });
     setAiStatus(`오류 ${issues.length}건`, "warn");
@@ -1159,7 +1934,7 @@
   };
 
   const applySpellFix = (index, btn) => {
-    const it = (App.state.spellIssues || [])[index];
+    const it = (S.spellIssues || [])[index];
     if (!it) return;
     if (!canEditCurrent()) { U.toast("편집 권한이 없습니다."); return; }
     const walker = document.createTreeWalker(Editor.body(), NodeFilter.SHOW_TEXT);
@@ -1190,12 +1965,9 @@
       k = AI.routeByInstruction(instr);
     }
     setAiStatus("작성 중…", "busy");
-    $("#aiRunBtn") && ($("#aiRunBtn").disabled = true);
     const out = $("#aiOutput");
     out.innerHTML = `<div class="ai-loading"><span></span>문서를 만들고 있습니다…</div>`;
     await U.sleep(180);
-
-    // 외부 API가 설정되어 있으면 먼저 시도
     if (AI.isRemoteOn() && !["spell"].includes(k)) {
       try {
         const promptMap = {
@@ -1209,24 +1981,15 @@
           summary: "아래 문서를 요약해 주세요."
         };
         const html = await AI.callRemote((promptMap[k] || "문서를 작성해 주세요.") + "\n" + ctx.instruction, JSON.stringify(ctx).slice(0, 6000));
-        if (html) {
-          renderAiResult(k, { html, note: "외부 AI 모델로 작성했습니다." });
-          return;
-        }
+        if (html) { renderAiResult(k, { html, note: "외부 AI 모델로 작성했습니다." }); return; }
       } catch (e) {
         console.warn(e);
         U.toast("외부 AI 연결 실패 — 내장 엔진으로 대신 작성합니다.", "warn");
       }
     }
-
     try {
-      if (k === "spell") {
-        const issues = AI.spellcheck(Editor.getHTML());
-        renderSpellResult(issues);
-        return;
-      }
-      const result = AI.route(k, ctx);
-      renderAiResult(k, result);
+      if (k === "spell") { renderSpellResult(AI.spellcheck(Editor.getHTML())); return; }
+      renderAiResult(k, AI.route(k, ctx));
     } catch (e) {
       console.error(e);
       out.innerHTML = `<div class="ai-empty error">작성 중 오류가 발생했습니다: ${U.esc(e.message)}</div>`;
@@ -1235,13 +1998,13 @@
   };
 
   const applyAiResult = async (mode) => {
-    const result = App.state.aiResult;
+    const result = S.aiResult;
     if (!result || !result.html) return;
-    if (!canEditCurrent()) { U.toast("편집 권한이 없습니다."); return; }
+    if (!canEditCurrent()) { U.toast("편집 권한이 없습니다. 로그인 후 임원 계정으로 사용해 주세요."); return; }
     if (mode === "insert") {
       Editor.insertHTML(result.html);
       U.toast("커서 위치에 넣었습니다.");
-      if (window.innerWidth < 900) setMobileTab("editor");
+      setMobileTab("doc");
     } else if (mode === "replace") {
       if (!(await U.confirm("본문 전체를 AI 결과로 바꿀까요?", "교체"))) return;
       Editor.setHTML(result.html);
@@ -1251,15 +2014,14 @@
       try {
         const sf = collectAiFields();
         const created = await store.newDoc({
-          category: App.state.categoryId,
-          folderId: App.state.folderId,
+          category: S.categoryId, folderId: S.folderId,
           title: sf.title || "AI 작성 문서 " + U.today(),
-          docType: (App.state.doc && App.state.doc.doc_type) || "",
+          docType: (S.doc && S.doc.doc_type) || "",
           meta: { page: Editor.page, info: sf }
         });
         await store.saveDoc(created.id, { body_html: result.html, body_text: U.htmlToText(result.html) });
         await store.loadDocIndex();
-        renderCategories(); renderDocList();
+        renderTree(); renderRecent();
         await openDoc(created.id);
         U.toast("새 문서로 저장했습니다.");
       } catch (e) { U.toast("저장 실패: " + e.message, "error"); }
@@ -1336,8 +2098,7 @@
         <p class="hint">로그인한 상태에서 관리자가 발급한 초대 코드를 등록하면 역할이 부여됩니다.</p>
       </div>`;
     U.modal({
-      title: "로그인 · 회원가입",
-      body,
+      title: "로그인 · 회원가입", body,
       buttons: [{ label: "닫기", value: "close" }],
       onMount: (b) => {
         b.querySelectorAll("[data-auth-tab]").forEach((t) => t.addEventListener("click", () => {
@@ -1351,11 +2112,8 @@
           const email = b.querySelector("#loginEmail").value.trim();
           const pw = b.querySelector("#loginPw").value;
           if (!email || !pw) { U.toast("이메일과 비밀번호를 입력하세요."); return; }
-          try {
-            await store.signIn(email, pw);
-            U.toast("로그인했습니다.");
-            await finish();
-          } catch (e) { U.toast("로그인 실패: " + e.message, "error"); }
+          try { await store.signIn(email, pw); U.toast("로그인했습니다. " + store.roleLabel()); await finish(); }
+          catch (e) { U.toast("로그인 실패: " + e.message, "error"); }
         });
         b.querySelector("#btnDoSignup").addEventListener("click", async () => {
           const name = b.querySelector("#suName").value.trim();
@@ -1403,9 +2161,7 @@
       <h4 class="settings-h">앱 정보</h4>
       <p class="hint">${U.esc(window.HUB_CONFIG.APP_NAME)}<br>데이터: Supabase(doc-manager-cloud) · 이 앱 전용 hub_* 표<br>현재 역할: ${store.isActive() ? store.roleLabel() : (store.session ? "승인 대기" : "게스트")}</p>`;
     U.modal({
-      title: "설정",
-      body,
-      buttons: [{ label: "닫기", value: "close" }],
+      title: "설정", body, buttons: [{ label: "닫기", value: "close" }],
       onMount: (b) => {
         b.querySelector("#stSaveName").addEventListener("click", async () => {
           try { await store.updateMyName(b.querySelector("#stName").value.trim()); U.toast("이름을 저장했습니다."); renderAuthState(); }
@@ -1455,28 +2211,29 @@
   };
 
   const handleAct = (act) => {
-    const d = App.state.doc;
+    const d = S.doc;
     const need = () => { if (!d) { U.toast("문서를 먼저 선택하세요."); return false; } return true; };
     switch (act) {
       case "new": newDoc(); break;
+      case "open": openOpenDialog(); break;
       case "save": saveDoc(); break;
       case "saveas": saveAs(); break;
-      case "open": U.drawer("문서 불러오기", buildOpenPicker()); break;
       case "duplicate": duplicateDoc().then((c) => c && openDoc(c.id)); break;
       case "move": moveDoc(); break;
       case "delete": deleteCurrent(); break;
-      case "print": case "printpreview": Editor.printPreview(); break;
+      case "print": if (need()) Editor.print(); else U.toast("문서를 먼저 선택하세요."); break;
+      case "printpreview": Editor.printPreview(); break;
       case "pdf": pdfSave(); break;
-      case "export": Editor.exportHTML(); break;
-      case "attach": openAttachPanel(); break;
-      case "history": openHistoryPanel(); break;
-      case "grid": openGridPanel(); break;
+      case "export": if (need()) Editor.exportHTML(); break;
+      case "attach": if (need()) openAttachPanel(); break;
+      case "history": if (need()) openHistoryPanel(); break;
+      case "grid": if (need()) openGridPanel(); break;
       case "backup": openBackup(); break;
       case "undo": document.execCommand("undo"); break;
       case "redo": document.execCommand("redo"); break;
       case "cut": document.execCommand("cut"); break;
       case "copy": document.execCommand("copy"); break;
-      case "paste": U.toast("붙여넣기는 Ctrl+V를 사용하세요."); break;
+      case "paste": U.toast("붙여넣기는 Ctrl+V(모바일은 길게 눌러 붙여넣기)를 사용하세요."); break;
       case "selectall": document.execCommand("selectAll"); break;
       case "clearformat": document.execCommand("removeFormat"); break;
       case "find": Editor.openFindReplace(); break;
@@ -1485,6 +2242,7 @@
       case "headers": openHeaderFooter(); break;
       case "insertTable": openTableModal(); break;
       case "insertImage": pickImage(); break;
+      case "link": Editor.insertLink(); break;
       case "hr": Editor.insertHTML("<hr>"); break;
       case "pagebreak": Editor.insertHTML('<div class="page-break"></div><p><br></p>'); break;
       case "insertDate": Editor.insertHTML(U.today()); break;
@@ -1501,8 +2259,8 @@
   };
 
   const saveAs = async () => {
-    const d = App.state.doc;
-    if (!d) return;
+    const d = S.doc;
+    if (!d) { U.toast("문서를 먼저 선택하세요."); return; }
     const name = await U.prompt("새 문서 이름", { title: "다른 이름으로 저장", value: d.title + " (사본)" });
     if (!name) return;
     if (!canEditCurrent()) { U.toast("권한이 없습니다."); return; }
@@ -1511,32 +2269,39 @@
     await store.saveDoc(created.id, { title: name, body_html: Editor.getHTML() });
     await store.loadDocIndex();
     await openDoc(created.id);
-    renderDocList();
+    renderTree();
     U.toast("새 이름으로 저장했습니다.");
   };
 
   const deleteCurrent = async () => {
-    const d = App.state.doc;
+    const d = S.doc;
     if (!d) return;
     if (!store.isStaff()) { U.toast("삭제 권한이 없습니다."); return; }
     if (!(await U.confirm(`‘${d.title}’ 문서를 휴지통으로 옮길까요?`, "휴지통으로"))) return;
     try {
       await store.softDelete(d.id);
       await store.loadDocIndex();
-      App.state.doc = null;
+      S.doc = null;
       localStorage.removeItem("hub.lastDoc");
       showEmptyDoc();
-      renderCategories(); renderDocList();
+      renderTree(); renderRecent();
       U.toast("휴지통으로 옮겼습니다.");
     } catch (e) { U.toast("삭제 실패: " + e.message, "error"); }
   };
 
   const pdfSave = () => {
     U.modal({
-      title: "PDF 저장",
-      body: `<p>인쇄 창이 열리면 <b>대상</b>을 ‘PDF로 저장’으로 고르고 저장하세요.<br>A4 용지·여백 설정대로 한 쪽씩 만들어집니다.</p>`,
+      title: "PDF 출력 · A4 인쇄",
+      body: `<p style="margin-top:0">A4 용지(210 × 297mm) 규격으로 인쇄 창이 열립니다. 화면의 메뉴·리본·버튼은 인쇄되지 않고 <b>문서 본문만</b> 나갑니다.</p>
+        <ol class="hint" style="line-height:1.8;padding-left:18px">
+          <li>아래 <b>인쇄 창 열기</b>를 누릅니다.</li>
+          <li>대상(프린터)에서 <b>‘PDF로 저장’</b>을 고르면 A4 PDF 파일로 바로 저장됩니다.</li>
+          <li>용지 크기는 <b>A4</b>, 여백은 <b>기본</b>, 배율 <b>100%</b>, <b>배경 그래픽</b> 켜기를 권장합니다.</li>
+        </ol>
+        <p class="hint">종이로 바로 인쇄하려면 같은 창에서 프린터를 고르면 됩니다.</p>`,
       buttons: [
         { label: "닫기", value: "close" },
+        { label: "미리보기", value: "preview", onClick: () => { setTimeout(() => Editor.printPreview(), 150); } },
         { label: "인쇄 창 열기", primary: true, value: "go", onClick: () => { setTimeout(() => Editor.print(), 200); } }
       ]
     });
@@ -1547,8 +2312,7 @@
     body.innerHTML = `<div class="row gap"><label class="rt-field">행 <input class="rt-num" type="number" id="tbRows" value="4" min="1" max="40"></label>
       <label class="rt-field">열 <input class="rt-num" type="number" id="tbCols" value="3" min="1" max="12"></label></div>`;
     U.modal({
-      title: "표 삽입",
-      body,
+      title: "표 삽입", body,
       buttons: [
         { label: "취소", value: null },
         { label: "삽입", primary: true, value: "ok", onClick: () => {
@@ -1597,8 +2361,7 @@
       <label class="switch inline"><input type="checkbox" id="hfNum"${Editor.page.showPageNum ? " checked" : ""}><span>페이지 번호 표시</span></label>
       <p class="hint">{제목} {분류} {작성자} {날짜} {페이지} 를 넣을 수 있습니다.</p>`;
     U.modal({
-      title: "머리말 · 꼬리말",
-      body,
+      title: "머리말 · 꼬리말", body,
       buttons: [
         { label: "취소", value: null },
         { label: "적용", primary: true, value: "ok", onClick: () => {
@@ -1613,56 +2376,46 @@
     });
   };
 
-  const buildOpenPicker = () => {
-    const wrap = U.el("div", {});
-    wrap.innerHTML = CATS.map((c) => {
-      const rows = store.docIndex.filter((d) => d.category === c.id).slice(0, 8);
-      if (!rows.length) return "";
-      return `<div class="picker-cat"><h4>${c.id}. ${U.esc(c.name)}</h4>${rows.map((d) =>
-        `<button class="picker-row" data-doc="${d.id}">${U.esc(d.title)}<em>${U.koDate(d.updated_at)}</em></button>`).join("")}</div>`;
-    }).join("") || `<p class="empty-hint">문서가 없습니다.</p>`;
-    wrap.querySelectorAll("[data-doc]").forEach((b) => b.addEventListener("click", () => {
-      U.closeDrawer();
-      openDoc(b.dataset.doc);
-    }));
-    return wrap;
-  };
-
   /* =====================================================================
-     전역 이벤트
+     모바일 · 전역 이벤트
      ===================================================================== */
   const setMobileTab = (tab) => {
-    $("#workspace").dataset.tab = tab;
+    document.body.dataset.mtab = tab;
     $$("#mobileTabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   };
+  const openSidenav = () => { $("#sidenav").classList.add("open"); $("#sidenavBackdrop").hidden = false; };
+  const closeSidenav = () => { $("#sidenav").classList.remove("open"); $("#sidenavBackdrop").hidden = true; };
 
   const bindGlobal = () => {
+    bindTreeEvents();
+    renderRibbonActs();
+
     document.addEventListener("editor:change", () => {
       if (!canEditCurrent()) return;
-      App.state.dirty = true;
+      S.dirty = true;
       setSaveState("저장 대기…", "busy");
       autosave();
     });
     $("#docTitle").addEventListener("input", () => {
       if (!canEditCurrent()) return;
-      App.state.dirty = true;
+      S.dirty = true;
       setSaveState("저장 대기…", "busy");
       autosaveTitle();
     });
     $("#chkPublic").addEventListener("change", async (e) => {
-      const d = App.state.doc;
+      const d = S.doc;
       if (!d || !store.isStaff()) return;
       try {
         const saved = await store.saveDoc(d.id, { is_public: e.target.checked });
-        App.state.doc = Object.assign(d, saved);
+        S.doc = Object.assign(d, saved);
         $("#badgePublic").hidden = !saved.is_public;
         const idx = store.docIndex.find((x) => x.id === d.id);
         if (idx) idx.is_public = saved.is_public;
-        renderDocList();
+        renderRecent();
         U.toast(saved.is_public ? "공개 문서로 표시했습니다." : "비공개로 바꿨습니다.");
       } catch (err) { U.toast("변경 실패: " + err.message, "error"); }
     });
-    $("#btnMetaFolder").addEventListener("click", () => { if (store.isStaff()) moveDoc(); });
+    $("#btnMetaFolder").addEventListener("click", () => { if (store.isStaff()) moveDoc(); else U.toast("폴더 이동은 임원만 가능합니다."); });
     $("#globalSearch").addEventListener("input", doSearch);
     $("#btnSearchClear").addEventListener("click", () => {
       $("#globalSearch").value = "";
@@ -1671,28 +2424,34 @@
       $("#btnSearchClear").hidden = true;
     });
     $("#btnNewDoc").addEventListener("click", () => newDoc());
-    $("#btnAddFolder").addEventListener("click", () => {
+    $("#btnOpen").addEventListener("click", () => openOpenDialog());
+    $("#btnSave").addEventListener("click", () => saveDoc());
+    $("#btnSaveAs").addEventListener("click", saveAs);
+    $("#btnPdf").addEventListener("click", pdfSave);
+    $("#btnPrint").addEventListener("click", () => { if (S.doc) Editor.print(); else U.toast("문서를 먼저 선택하세요."); });
+    $("#btnApprovalReq").addEventListener("click", submitApproval);
+    $("#btnAddRootFolder").addEventListener("click", () => {
       if (!store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
       addFolder(null);
     });
-    $("#btnBackup").addEventListener("click", openBackup);
-    $("#btnTrash").addEventListener("click", openTrash);
-    $("#btnSettings").addEventListener("click", openSettings);
-    $("#btnAdmin").addEventListener("click", () => window.Admin && Admin.open());
-    $("#btnAiFieldsToggle").addEventListener("click", () => {
-      toggleAiFields($("#aiFieldsBody").hidden);
+    $("#btnRecentMore").addEventListener("click", openRecentAll);
+    $("#btnAiToggle").addEventListener("click", () => {
+      if ($("#aiDrawer").classList.contains("show")) closeAi(); else openAi();
     });
+    $("#aiDrawerClose").addEventListener("click", closeAi);
+    $("#aiBackdrop").addEventListener("click", closeAi);
+    $("#btnAiFieldsToggle").addEventListener("click", () => toggleAiFields($("#aiFieldsBody").hidden));
     $("#btnAiRun").addEventListener("click", () => runAi(null));
     $("#btnAiClear").addEventListener("click", () => {
       $("#aiInstruction").value = "";
       $("#aiOutput").innerHTML = `<div class="ai-empty">기능 버튼을 누르거나 지시를 적고 <b>실행</b>을 누르세요.</div>`;
       $("#aiResultActions").hidden = true;
-      App.state.aiResult = null;
+      S.aiResult = null;
       setAiStatus("대기", "muted");
     });
     $$("[data-ai-apply]").forEach((b) => b.addEventListener("click", async () => {
       if (b.dataset.aiApply === "copy") {
-        const text = App.state.aiResult ? U.htmlToText(App.state.aiResult.html) : "";
+        const text = S.aiResult ? U.htmlToText(S.aiResult.html) : "";
         const ok = await U.copyText(text);
         U.toast(ok ? "복사했습니다." : "복사에 실패했습니다.");
         return;
@@ -1704,28 +2463,77 @@
     $("#btnLedgerPanel").addEventListener("click", openGridPanel);
     $("#btnRevision").addEventListener("click", editRevision);
     $("#btnPublishCopy").addEventListener("click", publishCopy);
+    $("#btnImportLocal").addEventListener("click", () => openOpenDialog({ tab: "local" }));
     $("#drawerClose").addEventListener("click", U.closeDrawer);
     $("#drawerBackdrop").addEventListener("click", U.closeDrawer);
     $("#modalClose").addEventListener("click", U.closeModal);
     $("#modalBackdrop").addEventListener("click", (e) => { if (e.target === $("#modalBackdrop")) U.closeModal(); });
-    $("#btnAuth").addEventListener("click", openAuthModal);
-    $("#btnLogout").addEventListener("click", async () => {
-      await store.signOut();
-      renderAuthState();
-      await refreshData();
-      showEmptyDoc();
-      U.toast("로그아웃했습니다.");
+
+    $("#btnProfile").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const menu = $("#profileMenu");
+      menu.hidden = !menu.hidden;
+      $("#btnProfile").setAttribute("aria-expanded", String(!menu.hidden));
     });
-    $$("#mobileTabs button").forEach((b) => b.addEventListener("click", () => setMobileTab(b.dataset.tab)));
-    store.on(async (evt) => {
-      if (evt === "auth") { renderAuthState(); }
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#profile")) { $("#profileMenu").hidden = true; }
     });
+    $$("#profileMenu [data-pm]").forEach((b) => b.addEventListener("click", () => {
+      $("#profileMenu").hidden = true;
+      const v = b.dataset.pm;
+      if (v === "login") openAuthModal();
+      else if (v === "settings") openSettings();
+      else if (v === "admin") window.Admin && Admin.open();
+      else if (v === "logout") doLogout();
+    }));
+    $("#btnLogout").addEventListener("click", doLogout);
+    $("#btnBurger").addEventListener("click", () => { openSidenav(); setMobileTab("doc"); });
+    $("#sidenavBackdrop").addEventListener("click", closeSidenav);
+    $$("#mobileTabs button").forEach((b) => b.addEventListener("click", () => {
+      if (b.dataset.tab === "menu") { openSidenav(); setMobileTab("doc"); return; }
+      closeSidenav();
+      setMobileTab(b.dataset.tab);
+    }));
+
+    $("#yearFilter").addEventListener("change", (e) => {
+      S.year = e.target.value;
+      renderTree(); renderRecent(); renderCurrentView();
+      if (S.doc) { /* 문서는 그대로 열어 둔다 */ }
+      U.toast(S.year === "all" ? "모든 연도 문서를 봅니다." : S.year + "년 문서만 봅니다.");
+    });
+
+    $("#btnZoomOut").addEventListener("click", () => Editor.setZoom(Editor.zoom - 0.1));
+    $("#btnZoomIn").addEventListener("click", () => Editor.setZoom(Editor.zoom + 0.1));
+    $("#zoomSlider").addEventListener("input", (e) => Editor.setZoom(Number(e.target.value) / 100));
+    $("#btnFullscreen").addEventListener("click", () => {
+      const el = $("#viewDoc");
+      if (!document.fullscreenElement) {
+        (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
+      } else {
+        (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
+      }
+    });
+
+    store.on((evt) => { if (evt === "auth") renderAuthState(); });
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveDoc(); }
       if ((e.ctrlKey || e.metaKey) && e.key === "p" && document.activeElement === Editor.body()) { e.preventDefault(); Editor.printPreview(); }
+      if (e.key === "Escape") { closeAi(); closeSidenav(); }
     });
-    window.addEventListener("resize", U.debounce(() => Editor.setZoom(Editor.zoom), 200));
+    window.addEventListener("resize", U.debounce(() => {
+      Editor.setZoom(Editor.zoom);
+      if (window.innerWidth >= 900) closeSidenav();
+    }, 200));
     $("#aiEngine").textContent = AI.isRemoteOn() ? "외부 API 연결" : "내장 엔진";
+    setMobileTab("doc");
+  };
+
+  const doLogout = async () => {
+    await store.signOut();
+    renderAuthState();
+    await refreshData();
+    showEmptyDoc();
+    U.toast("로그아웃했습니다.");
   };
 
   document.addEventListener("DOMContentLoaded", () => App.boot());

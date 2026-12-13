@@ -109,9 +109,28 @@
   E.updateStats = () => {
     const b = E.body();
     if (!b) return;
-    const text = (b.innerText || "").replace(/\s/g, "");
-    $("#statusChars").textContent = text.length.toLocaleString() + "자";
+    const raw = (b.innerText || "").replace(/\u00a0/g, " ");
+    const words = raw.trim() ? raw.trim().split(/\s+/).length : 0;
+    const chars = raw.replace(/\s/g, "").length;
+    const el = $("#statusChars");
+    if (el) el.textContent = `단어 수 : ${words.toLocaleString()}`;
+    E._words = words;
+    E._chars = chars;
+    E.schedulePageCount();
   };
+
+  /* 쪽수 계산 (인쇄 쪽 나눔과 같은 규칙) */
+  E.schedulePageCount = U.debounce(() => {
+    try {
+      const html = E.paginate(E.getHTML());
+      const total = (html.match(/class="print-page"/g) || []).length || 1;
+      E._pages = total;
+      const el = $("#statusPages");
+      if (el) el.textContent = `페이지 1 / ${total}`;
+    } catch (e) { /* 무시 */ }
+  }, 700);
+
+  E.pageCount = () => E._pages || 1;
 
   /* ---------------- 문서 로드 / 저장 ---------------- */
   E.setDoc = (doc) => {
@@ -202,9 +221,12 @@
     page.style.transformOrigin = "top center";
     const h = page.offsetHeight * E.zoom;
     wrap.style.height = h + "px";
-    $("#statusZoom").textContent = Math.round(E.zoom * 100) + "%";
+    const zv = $("#statusZoom");
+    if (zv) zv.textContent = Math.round(E.zoom * 100) + "%";
     const sel = $("#zoomSelect");
     if (sel) sel.value = String(Math.round(E.zoom * 100));
+    const slider = $("#zoomSlider");
+    if (slider) slider.value = String(Math.round(E.zoom * 100));
   };
 
   /* ---------------- 리본 ---------------- */
@@ -212,6 +234,7 @@
 
   E.renderRibbon = (tabName) => {
     const tabs = $("#ribbonTabs");
+    if (!tabs) return;
     tabs.innerHTML = RIBBON_TABS.map((t) =>
       `<button class="ribbon-tab${t === tabName ? " active" : ""}" data-ribbon-tab="${t}">${t}</button>`).join("");
     const name = tabName || "파일";
@@ -220,120 +243,67 @@
     E.bindRibbonTools();
   };
 
-  const btn = (label, act, opts = {}) =>
-    `<button class="rt-btn${opts.cls ? " " + opts.cls : ""}" data-act="${act}" title="${U.attr(opts.title || label)}">${opts.icon ? `<svg class="ic"><use href="#${opts.icon}"/></svg>` : ""}<span>${label}</span></button>`;
+  const btn = (label, act, icon, opts = {}) =>
+    `<button class="rt-btn${opts.cls ? " " + opts.cls : ""}" data-act="${act}" title="${U.attr(opts.title || label)}">` +
+    (icon ? `<svg class="ic"><use href="#${icon}"/></svg>` : "") + `<span>${label}</span></button>`;
   const sep = `<span class="rt-sep"></span>`;
-  const cmdBtn = (label, cmd, opts = {}) =>
-    `<button class="rt-btn rt-ico" data-cmd="${cmd}" title="${U.attr(opts.title || label)}" ${opts.val ? `data-val="${opts.val}"` : ""}>${opts.icon ? `<svg class="ic"><use href="#${opts.icon}"/></svg>` : label}</button>`;
+  const grp = (...items) => `<div class="rt-group">${items.join("")}</div>`;
+  const cmdBtn = (label, cmd, icon, opts = {}) =>
+    `<button class="rt-btn" data-cmd="${cmd}" title="${U.attr(opts.title || label)}" ${opts.val ? `data-val="${opts.val}"` : ""}>` +
+    (icon ? `<svg class="ic"><use href="#${icon}"/></svg>` : "") + (opts.hideLabel ? "" : `<span>${label}</span>`) + `</button>`;
 
   const RIBBON_HTML = {
     "파일": () => [
-      btn("새 문서", "new", { icon: "i-plus" }),
-      btn("저장", "save", { icon: "i-save" }),
-      btn("다른 이름으로", "saveas"),
-      sep,
-      btn("불러오기", "open", { icon: "i-doc" }),
-      btn("복제", "duplicate", { icon: "i-copy" }),
-      btn("이동", "move", { icon: "i-move" }),
-      btn("삭제", "delete", { icon: "i-trash", cls: "danger" }),
-      sep,
-      btn("인쇄", "print", { icon: "i-print" }),
-      btn("PDF 저장", "pdf", { icon: "i-pdf" }),
-      btn("HTML 내보내기", "export"),
-      sep,
-      btn("첨부파일", "attach", { icon: "i-clip" }),
-      btn("수정 이력", "history", { icon: "i-clock" }),
-      btn("장부·표 입력", "grid", { icon: "i-table" })
+      grp(btn("새 문서", "new", "i-plus"), btn("열기", "open", "i-folder-open"), btn("저장", "save", "i-save"), btn("다른 이름으로 저장", "saveas", "i-download")),
+      grp(btn("PDF 출력", "pdf", "i-pdf"), btn("인쇄", "print", "i-print"), btn("HTML 내보내기", "export", "i-upload")),
+      grp(btn("복제", "duplicate", "i-copy"), btn("이동", "move", "i-move"), btn("삭제", "delete", "i-trash", { cls: "danger" })),
+      grp(btn("첨부파일", "attach", "i-clip"), btn("수정 이력", "history", "i-clock"), btn("백업·복구", "backup", "i-shield"), btn("장부·표 입력", "grid", "i-table"))
     ].join(""),
     "편집": () => [
-      btn("실행 취소", "undo", { icon: "i-copy" }),
-      btn("다시 실행", "redo"),
-      sep,
-      btn("잘라내기", "cut"),
-      btn("복사", "copy", { icon: "i-copy" }),
-      btn("붙여넣기", "paste"),
-      sep,
-      btn("전체 선택", "selectall"),
-      btn("서식 지우기", "clearformat"),
-      sep,
-      btn("찾기 · 바꾸기", "find")
+      grp(btn("실행 취소", "undo", "i-chevron-left"), btn("다시 실행", "redo", "i-chevron-right")),
+      grp(btn("잘라내기", "cut", "i-cut"), btn("복사하기", "copy", "i-copy"), btn("붙여넣기", "paste", "i-paste")),
+      grp(btn("전체 선택", "selectall", "i-doc"), btn("서식 지우기", "clearformat", "i-eraser")),
+      grp(btn("찾기 · 바꾸기", "find", "i-search"))
     ].join(""),
     "보기": () => [
-      `<label class="rt-field">확대 <select id="zoomSelect">${[50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150].map((z) => `<option value="${z}"${z === 100 ? " selected" : ""}>${z}%</option>`).join("")}</select></label>`,
-      btn("화면 폭 맞춤", "zoomfit"),
-      sep,
-      btn("눈금선 표시", "toggleGuides"),
-      btn("인쇄 미리보기", "printpreview", { icon: "i-print" }),
-      sep,
-      btn("머리말·꼬리말", "headers")
+      grp(`<label class="rt-field"><span>확대</span><select id="zoomSelect">${[50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150].map((z) => `<option value="${z}"${z === 100 ? " selected" : ""}>${z}%</option>`).join("")}</select></label>`,
+        btn("화면 폭 맞춤", "zoomfit", "i-expand")),
+      grp(btn("눈금선", "toggleGuides", "i-table"), btn("인쇄 미리보기", "printpreview", "i-print")),
+      grp(btn("머리말·꼬리말", "headers", "i-doc"))
     ].join(""),
     "삽입": () => [
-      btn("표 삽입", "insertTable", { icon: "i-table" }),
-      btn("이미지", "insertImage", { icon: "i-image" }),
-      sep,
-      btn("가로줄", "hr"),
-      btn("페이지 나눔", "pagebreak"),
-      btn("오늘 날짜", "insertDate"),
-      sep,
-      btn("결재선 표", "insertSign"),
-      btn("서명란", "insertSignBox")
+      grp(btn("표", "insertTable", "i-table"), btn("그림", "insertImage", "i-image"), btn("링크", "link", "i-link")),
+      grp(btn("가로줄", "hr", "i-more"), btn("페이지 나눔", "pagebreak", "i-doc"), btn("오늘 날짜", "insertDate", "i-calendar")),
+      grp(btn("결재선 표", "insertSign", "i-approve"), btn("서명란", "insertSignBox", "i-badge"))
     ].join(""),
     "서식": () => [
-      `<label class="rt-field">글꼴 <select id="fontSelect">${FONTS.map((f) => `<option value="${f}">${f}</option>`).join("")}</select></label>`,
-      `<label class="rt-field">크기 <select id="sizeSelect">${SIZES.map((s) => `<option value="${s}"${s === 11 ? " selected" : ""}>${s}pt</option>`).join("")}</select></label>`,
-      sep,
-      cmdBtn("", "bold", { icon: "i-bold", title: "굵게 (Ctrl+B)" }),
-      cmdBtn("", "italic", { icon: "i-italic", title: "기울임 (Ctrl+I)" }),
-      cmdBtn("", "underline", { icon: "i-underline", title: "밑줄 (Ctrl+U)" }),
-      cmdBtn("가", "strikeThrough", { title: "취소선" }),
-      sep,
-      `<label class="rt-field rt-color" title="글자 색">가<svg class="ic"><use href="#i-bold"/></svg><input type="color" id="colorText" value="#111111"></label>`,
-      `<label class="rt-field rt-color" title="형광펜">형<input type="color" id="colorHilite" value="#fff3a8"></label>`,
-      cmdBtn("x₂", "subscript", { title: "아래첨자" }),
-      cmdBtn("x²", "superscript", { title: "위첨자" }),
-      cmdBtn("Aa", "uppercase", { title: "대문자" })
+      grp(`<label class="rt-field"><span>글꼴</span><select id="fontSelect">${FONTS.map((f) => `<option value="${f}">${f}</option>`).join("")}</select></label>`,
+        `<label class="rt-field"><span>크기</span><select id="sizeSelect">${SIZES.map((s) => `<option value="${s}"${s === 11 ? " selected" : ""}>${s}pt</option>`).join("")}</select></label>`),
+      grp(cmdBtn("굵게", "bold", "i-bold"), cmdBtn("기울임", "italic", "i-italic"), cmdBtn("밑줄", "underline", "i-underline"), cmdBtn("취소선", "strikeThrough", "i-strike")),
+      grp(`<label class="rt-color" title="글자 색"><svg class="ic"><use href="#i-color"/></svg><input type="color" id="colorText" value="#111111"><span>글자색</span></label>`,
+        `<label class="rt-color" title="형광펜"><svg class="ic"><use href="#i-color"/></svg><input type="color" id="colorHilite" value="#fff3a8"><span>형광펜</span></label>`),
+      grp(cmdBtn("아래첨자", "subscript", null, { hideLabel: false }), cmdBtn("위첨자", "superscript", null, { hideLabel: false }), cmdBtn("대문자", "uppercase", null, { hideLabel: false }))
     ].join(""),
     "표": () => [
-      btn("표 삽입", "insertTable", { icon: "i-table" }),
-      sep,
-      btn("행 추가(위)", "rowAbove"),
-      btn("행 추가(아래)", "rowBelow"),
-      btn("행 삭제", "rowDelete"),
-      sep,
-      btn("열 추가(좌)", "colLeft"),
-      btn("열 추가(우)", "colRight"),
-      btn("열 삭제", "colDelete"),
-      sep,
-      btn("셀 채우기", "cellFill"),
-      btn("표 삭제", "tableDelete", { cls: "danger" })
+      grp(btn("표 삽입", "insertTable", "i-table")),
+      grp(btn("행 추가(위)", "rowAbove", "i-plus"), btn("행 추가(아래)", "rowBelow", "i-plus"), btn("행 삭제", "rowDelete", "i-trash")),
+      grp(btn("열 추가(좌)", "colLeft", "i-plus"), btn("열 추가(우)", "colRight", "i-plus"), btn("열 삭제", "colDelete", "i-trash")),
+      grp(btn("셀 채우기", "cellFill", "i-color"), btn("표 삭제", "tableDelete", "i-trash", { cls: "danger" }))
     ].join(""),
     "문단": () => [
-      cmdBtn("", "justifyLeft", { icon: "i-doc", title: "왼쪽 정렬" }),
-      cmdBtn("≡", "justifyCenter", { title: "가운데 정렬" }),
-      cmdBtn("≡", "justifyRight", { title: "오른쪽 정렬" }),
-      cmdBtn("☰", "justifyFull", { title: "양쪽 정렬" }),
-      sep,
-      `<label class="rt-field">줄 간격 <select id="lineHeightSelect">${[1, 1.15, 1.3, 1.5, 1.7, 2, 2.5].map((v) => `<option value="${v}"${v === 1.7 ? " selected" : ""}>${v.toFixed(2)}</option>`).join("")}</select></label>`,
-      sep,
-      cmdBtn("•", "insertUnorderedList", { title: "글머리 기호" }),
-      cmdBtn("1.", "insertOrderedList", { title: "번호 매기기" }),
-      cmdBtn("→", "indent", { title: "들여쓰기" }),
-      cmdBtn("←", "outdent", { title: "내어쓰기" }),
-      sep,
-      btn("문단 간격", "paraSpacing"),
-      btn("첫 줄 들여쓰기", "firstIndent")
+      grp(cmdBtn("왼쪽", "justifyLeft", "i-align-left"), cmdBtn("가운데", "justifyCenter", "i-align-center"), cmdBtn("오른쪽", "justifyRight", "i-align-right"), cmdBtn("양쪽", "justifyFull", "i-align-justify")),
+      grp(`<label class="rt-field"><span>줄 간격</span><select id="lineHeightSelect">${[1, 1.15, 1.3, 1.5, 1.7, 2, 2.5].map((v) => `<option value="${v}"${v === 1.7 ? " selected" : ""}>${v.toFixed(2)}</option>`).join("")}</select></label>`),
+      grp(cmdBtn("글머리 기호", "insertUnorderedList", "i-bullet"), cmdBtn("번호 매기기", "insertOrderedList", "i-number")),
+      grp(cmdBtn("들여쓰기", "indent", "i-chevron-right"), cmdBtn("내어쓰기", "outdent", "i-chevron-left")),
+      grp(btn("문단 간격", "paraSpacing", "i-linespace"), btn("첫 줄 들여쓰기", "firstIndent", "i-align-left"))
     ].join(""),
     "페이지 설정": () => [
-      `<label class="rt-field">위 <input class="rt-num" type="number" id="mgTop" min="5" max="60" value="${E.page.margins.top}">mm</label>`,
-      `<label class="rt-field">아래 <input class="rt-num" type="number" id="mgBottom" min="5" max="60" value="${E.page.margins.bottom}">mm</label>`,
-      `<label class="rt-field">왼쪽 <input class="rt-num" type="number" id="mgLeft" min="5" max="60" value="${E.page.margins.left}">mm</label>`,
-      `<label class="rt-field">오른쪽 <input class="rt-num" type="number" id="mgRight" min="5" max="60" value="${E.page.margins.right}">mm</label>`,
-      sep,
-      btn("머리말·꼬리말", "headers"),
-      btn("페이지 번호", "togglePageNum"),
-      sep,
-      btn("A4 기본값", "resetPage"),
-      btn("인쇄 미리보기", "printpreview", { icon: "i-print" })
+      grp(`<label class="rt-field"><span>위 여백</span><input class="rt-num" type="number" id="mgTop" min="5" max="60" value="${E.page.margins.top}"></label>`,
+        `<label class="rt-field"><span>아래 여백</span><input class="rt-num" type="number" id="mgBottom" min="5" max="60" value="${E.page.margins.bottom}"></label>`,
+        `<label class="rt-field"><span>왼쪽 여백</span><input class="rt-num" type="number" id="mgLeft" min="5" max="60" value="${E.page.margins.left}"></label>`,
+        `<label class="rt-field"><span>오른쪽 여백</span><input class="rt-num" type="number" id="mgRight" min="5" max="60" value="${E.page.margins.right}"></label>`),
+      grp(btn("머리말·꼬리말", "headers", "i-doc"), btn("페이지 번호", "togglePageNum", "i-number")),
+      grp(btn("A4 기본값", "resetPage", "i-refresh"), btn("인쇄 미리보기", "printpreview", "i-print"))
     ].join("")
   };
 
@@ -724,6 +694,17 @@
     return root;
   };
 
+  /* 링크 삽입 */
+  E.insertLink = async () => {
+    const url = await U.prompt("링크 주소(https://...)", { title: "링크 삽입", placeholder: "https://" });
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url)) { U.toast("http:// 또는 https://로 시작하는 주소를 넣어 주세요."); return; }
+    const sel = window.getSelection();
+    const label = sel && sel.toString().trim();
+    E.restoreSelection();
+    E.insertHTML(`<a href="${U.attr(url)}" target="_blank" rel="noopener">${U.esc(label || url)}</a>`);
+  };
+
   E.printPreview = () => {
     const html = E.paginate(E.getHTML());
     const box = U.el("div", { class: "print-preview" });
@@ -752,9 +733,24 @@
     document.body.classList.add("printing");
     setTimeout(() => {
       window.print();
-      setTimeout(() => document.body.classList.remove("printing"), 400);
+      setTimeout(() => document.body.classList.remove("printing"), 600);
     }, 120);
   };
+
+  /* 브라우저 인쇄(Ctrl+P / 공유 → 프린트)에서도 화면이 아닌 A4 문서만 나가도록 */
+  window.addEventListener("beforeprint", () => {
+    if (!document.body.classList.contains("printing")) {
+      E.buildPrintRoot();
+      document.body.classList.add("printing");
+      E._autoPrint = true;
+    }
+  });
+  window.addEventListener("afterprint", () => {
+    if (E._autoPrint) {
+      document.body.classList.remove("printing");
+      E._autoPrint = false;
+    }
+  });
 
   E.printDoc = E.print;
 

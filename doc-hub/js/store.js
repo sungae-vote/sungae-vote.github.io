@@ -280,6 +280,13 @@
   };
 
   /* ---------------- 첨부 ---------------- */
+  S.listAllAttachments = async () => {
+    const { data, error } = await sb.from("hub_attachments").select("*")
+      .order("created_at", { ascending: false }).limit(300);
+    if (error) throw error;
+    return data || [];
+  };
+
   S.listAttachments = async (docId) => {
     const { data, error } = await sb.from("hub_attachments").select("*")
       .eq("doc_id", docId).order("created_at", { ascending: false });
