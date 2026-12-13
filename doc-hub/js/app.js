@@ -891,13 +891,23 @@
         </div>
       </div>`).join("") : `<p class="empty-hint">휴지통이 비어 있습니다.</p>`;
     wrap.querySelectorAll("[data-restore]").forEach((b) => b.addEventListener("click", async () => {
-      try { await store.restoreDoc(b.dataset.restore); await store.loadDocIndex(); renderCategories(); renderDocList(); b.closest(".trash-row").remove(); U.toast("복원했습니다."); }
-      catch (e) { U.toast(e.message, "error"); }
+      try {
+        await store.restoreDoc(b.dataset.restore);
+        await store.loadDocIndex();
+        renderCategories(); renderDocList();
+        U.toast("복원했습니다.");
+        openTrash();
+      } catch (e) { U.toast(e.message, "error"); }
     }));
     wrap.querySelectorAll("[data-purge]").forEach((b) => b.addEventListener("click", async () => {
       if (!(await U.confirm("완전히 삭제하면 되돌릴 수 없습니다. 삭제할까요?", "완전 삭제"))) return;
-      try { await store.hardDelete(b.dataset.purge); b.closest(".trash-row").remove(); U.toast("완전 삭제했습니다."); }
-      catch (e) { U.toast(e.message, "error"); }
+      try {
+        await store.hardDelete(b.dataset.purge);
+        await store.loadDocIndex();
+        renderCategories(); renderDocList();
+        U.toast("완전 삭제했습니다.");
+        openTrash();
+      } catch (e) { U.toast(e.message, "error"); }
     }));
     U.modal({ title: "휴지통", body: wrap, buttons: [{ label: "닫기", value: "close" }] });
   };
