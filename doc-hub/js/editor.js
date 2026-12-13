@@ -623,6 +623,13 @@
           current.removeChild(clone);
           pushPage();
           current.appendChild(clone);
+          // 제목(h1~h3)만 이전 쪽 끝에 남는 것을 방지
+          const prevPage = pages[pages.length - 1];
+          const lastEl = prevPage && prevPage.lastElementChild;
+          if (lastEl && /^H[1-3]$/.test(lastEl.tagName)) {
+            prevPage.removeChild(lastEl);
+            current.insertBefore(lastEl, current.firstChild);
+          }
           // 표가 페이지보다 크면 행 단위로 분할
           if (host.scrollHeight > contentH && clone.tagName === "TABLE") {
             current.removeChild(clone);
