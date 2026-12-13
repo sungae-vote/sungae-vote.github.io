@@ -271,9 +271,9 @@
     return [
       h1(x.title || `${x.date.slice(0, 8)} 자치회 통장정리 사용 내역`),
       infoTable([
-        ["회계 연도", String(new Date().getFullYear())],
+        ["회계 연도", (String(x.title).match(/20\d{2}/) || [String(new Date().getFullYear())])[0]],
         ["작성자", esc(x.author)],
-        ["작성일", esc(x.date)]
+        ["작성일", todayKo()]
       ]),
       h2("1. 수입·지출 내역"),
       table(["일자", "적요", "구분", "금액", "잔액", "증빙"], [
@@ -281,8 +281,6 @@
         ["", "", "지출", "", "", ""],
         ["", "", "", "", "", ""]
       ], "ledger-table"),
-      h2("2. 정리 결과"),
-      p("위와 같이 수입·지출 내역을 정리하였으며, 모든 지출에 대하여 영수증 등 증빙을 갖추었음을 확인합니다."),
       signLine()
     ].join("");
   }

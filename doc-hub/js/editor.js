@@ -566,6 +566,7 @@
       }).join("");
       const empty = grid.rows.length ? "" : `<tr><td colspan="8" class="c muted">장부에 입력된 내역이 없습니다. ‘장부’ 버튼으로 내역을 추가하세요.</td></tr>`;
       return `<table class="doc-table ledger-table">
+        <colgroup><col style="width:13%"><col style="width:25%"><col style="width:8%"><col style="width:11%"><col style="width:11%"><col style="width:12%"><col style="width:10%"><col style="width:10%"></colgroup>
         <thead>
           <tr><th>일자</th><th>적요</th><th>구분</th><th>수입</th><th>지출</th><th>잔액</th><th>증빙</th><th>비고</th></tr>
         </thead>
@@ -587,6 +588,7 @@
         <td>${U.esc(r.memo || "")}</td>
       </tr>`).join("");
     return `<table class="doc-table action-table">
+      <colgroup><col style="width:26%"><col style="width:30%"><col style="width:11%"><col style="width:12%"><col style="width:11%"><col style="width:10%"></colgroup>
       <thead>
         <tr><th>안건</th><th>결정 사항</th><th>담당자</th><th>처리 기한</th><th>진행 상태</th><th>비고</th></tr>
       </thead>
@@ -632,6 +634,11 @@
 
     const pushPage = () => { pages.push(current); current = document.createElement("div"); current.className = "pp-body"; host.innerHTML = ""; host.appendChild(current); };
 
+    // 끝에 붙은 빈 문단은 인쇄에서 제외 (불필요한 빈 쪽 방지)
+    while (src.lastElementChild && /^\s*$/.test(src.lastElementChild.textContent || "") &&
+           !src.lastElementChild.querySelector("img,table,hr")) {
+      src.removeChild(src.lastElementChild);
+    }
     const blocks = Array.from(src.childNodes);
     blocks.forEach((node) => {
       if (node.nodeType === 3 && !node.nodeValue.trim()) return;

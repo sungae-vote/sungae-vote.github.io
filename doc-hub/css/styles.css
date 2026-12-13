@@ -492,7 +492,7 @@ a { color: var(--blue); }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .drawer-head h3 { margin: 0; font-size: 13px; color: var(--navy); }
 .drawer-body { flex: 1; overflow: auto; padding: 12px 14px 30px; }
-.drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 25, 40, .22); z-index: 55; opacity: 0; transition: opacity .18s; }
+.drawer-backdrop { position: fixed; inset: 0; background: rgba(15, 25, 40, .22); z-index: 55; opacity: 1; }
 .drawer-backdrop.show { opacity: 1; }
 .drawer-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .hint { font-size: 11px; color: var(--muted); line-height: 1.55; }
@@ -533,9 +533,9 @@ a { color: var(--blue); }
 
 /* ---------------- 모달 ---------------- */
 .modal-backdrop {
-  position: fixed; inset: 0; background: rgba(15, 25, 40, .35);
+  position: fixed; inset: 0; background: rgba(15, 25, 40, .38);
   display: grid; place-items: center; z-index: 80; padding: 20px;
-  opacity: 0; transition: opacity .12s;
+  opacity: 1;
 }
 .modal-backdrop.show { opacity: 1; }
 .modal {

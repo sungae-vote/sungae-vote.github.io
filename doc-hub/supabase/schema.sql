@@ -439,7 +439,7 @@ create policy hub_docs_select_public on public.hub_documents for select to anon
   using (is_public and deleted_at is null);
 drop policy if exists hub_docs_select_auth on public.hub_documents;
 create policy hub_docs_select_auth on public.hub_documents for select to authenticated
-  using (deleted_at is null and (is_public or public.hub_is_staff() or author_id = auth.uid()));
+  using (public.hub_is_staff() or (deleted_at is null and (is_public or author_id = auth.uid())));
 drop policy if exists hub_docs_insert on public.hub_documents;
 create policy hub_docs_insert on public.hub_documents for insert to authenticated
   with check (public.hub_is_staff());
