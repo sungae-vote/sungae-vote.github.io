@@ -176,41 +176,42 @@ returns trigger language plpgsql security definer set search_path = public as $$
 declare
   r text := public.hub_role();
   via_rpc text := nullif(current_setting('hub.rpc', true), '');
+  direct boolean := (auth.uid() is null);   -- SQL 편집기·서비스 롤
 begin
   if tg_op = 'INSERT' then
-    if r not in ('superadmin','chair','vice_chair','secretary','treasurer') then
+    if not direct and r not in ('superadmin','chair','vice_chair','secretary','treasurer') then
       raise exception '문서를 작성할 권한이 없습니다 (역할: %)', r using errcode = '42501';
     end if;
-    if r = 'treasurer' and new.category <> 6 then
+    if not direct and r = 'treasurer' and new.category <> 6 then
       raise exception '회계 역할은 통장정리(6번) 분류만 작성할 수 있습니다' using errcode = '42501';
     end if;
-    new.author_id     := auth.uid();
-    new.author_name   := coalesce((select p.display_name from public.hub_profiles p where p.id = auth.uid()),
-                                  new.author_name, '');
-    new.status        := 'draft';
-    new.approval_step := 0;
-    new.deleted_at    := null;
-    new.created_at    := now();
-    new.updated_at    := now();
+    if not direct then
+      new.author_id := auth.uid();
+      new.author_name := coalesce((select p.display_name from public.hub_profiles p where p.id = auth.uid()), new.author_name, '');
+    end if;
+    new.status := coalesce(new.status, 'draft');
+    new.approval_step := coalesce(new.approval_step, 0);
+    new.deleted_at := null;
+    new.created_at := now();
+    new.updated_at := now();
     return new;
   end if;
 
-  -- UPDATE
-  if r not in ('superadmin','chair','vice_chair','secretary','treasurer') then
-    raise exception '문서를 수정할 권한이 없습니다 (역할: %)', r using errcode = '42501';
-  end if;
-  if r = 'treasurer' and new.category <> 6 then
-    raise exception '회계 역할은 통장정리(6번) 분류만 수정할 수 있습니다' using errcode = '42501';
-  end if;
-  if via_rpc is null then
-    if new.status is distinct from old.status or new.approval_step is distinct from old.approval_step then
+  if not direct then
+    if r not in ('superadmin','chair','vice_chair','secretary','treasurer') then
+      raise exception '문서를 수정할 권한이 없습니다 (역할: %)', r using errcode = '42501';
+    end if;
+    if r = 'treasurer' and new.category <> 6 then
+      raise exception '회계 역할은 통장정리(6번) 분류만 수정할 수 있습니다' using errcode = '42501';
+    end if;
+    if via_rpc is null and (new.status is distinct from old.status or new.approval_step is distinct from old.approval_step) then
       raise exception '결재 상태는 결재 기능을 통해서만 바꿀 수 있습니다' using errcode = '42501';
     end if;
+    new.author_id   := old.author_id;
+    new.author_name := old.author_name;
+    new.created_at  := old.created_at;
   end if;
-  new.author_id   := old.author_id;
-  new.author_name := old.author_name;
-  new.created_at  := old.created_at;
-  new.updated_at  := now();
+  new.updated_at := now();
   return new;
 end $$;
 
