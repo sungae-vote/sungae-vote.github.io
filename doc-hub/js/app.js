@@ -19,6 +19,19 @@
     { key: "handover", label: "인수인계", icon: "i-handover" }
   ];
 
+  /* 왼쪽 사이드바 = 자치회 서식 목록 (9개) */
+  const SIDE_ITEMS = [
+    { key: "minutes", label: "자치회의록 관리", icon: "i-hall" },
+    { key: "results", label: "자치회의 결과보고서", icon: "i-check" },
+    { key: "photos", label: "회의 사진", icon: "i-image" },
+    { key: "plan", label: "프로그램 계획서", icon: "i-plan" },
+    { key: "report", label: "프로그램 보고서", icon: "i-plan" },
+    { key: "compassion", label: "컴패션 관리", icon: "i-globe" },
+    { key: "members", label: "회원 명단", icon: "i-users" },
+    { key: "officers", label: "임원 명단", icon: "i-badge" },
+    { key: "permissions", label: "권한 관리", icon: "i-shield", noBadge: true }
+  ];
+
   const App = {
     state: {
       view: "docs",
@@ -36,7 +49,9 @@
       aiResult: null,
       aiKind: null,
       spellIssues: null,
-      hubFilter: null
+      hubFilter: null,
+      programFilter: "plan",
+      members: null
     }
   };
   window.App = App;
@@ -77,6 +92,7 @@
         try { await ensurePhotoFolder(); } catch (e) { console.warn(e); }
       }
     } catch (e) { console.warn("데이터 로드", e); }
+    await loadMembers();
     renderMenu();
     renderTree();
     renderRecent();
@@ -176,31 +192,110 @@
   };
 
   /* =====================================================================
-     사이드 메뉴
+     사이드 메뉴 · 자치회 서식 목록
      ===================================================================== */
+  /* 프로그램 계획서 / 보고서 (9번 분류를 문서 유형·제목으로 나눔) */
+  const programDocs = (kind) => {
+    const rows = docsByCat(9);
+    const txt = (d) => (d.doc_type || "") + " " + (d.title || "");
+    const isPlan = (d) => /계획/.test(txt(d));
+    const isReport = (d) => /보고|결과/.test(txt(d));
+    if (kind === "report") return rows.filter((d) => isReport(d) && !isPlan(d));
+    if (kind === "all") return rows;
+    return rows.filter(isPlan);
+  };
+
+  const rosterCount = () => {
+    if (!S.members) return 0;
+    return S.members.filter((m) => m.status !== "disabled").length;
+  };
+
+  const sideBadge = (it) => {
+    switch (it.key) {
+      case "minutes": return docsByCat(1).length + docsByCat(2).length;
+      case "results": return docsByCat(7).length;
+      case "photos": { const f = meetingPhotoFolder(); return f ? countInFolder(1, f.id) : 0; }
+      case "plan": return programDocs("plan").length;
+      case "report": return programDocs("report").length;
+      case "compassion": return docsByCat(8).length;
+      case "members": return rosterCount();
+      case "officers": return docsByCat(5).length;
+      default: return null;
+    }
+  };
+
   const renderMenu = () => {
-    $("#sideMenu").innerHTML = MENUS.map((m) => `
-      <button class="side-item" data-view="${m.key}">
-        <svg class="ic"><use href="#${m.icon}"/></svg>
-        <span>${m.label}</span>
-      </button>`).join("");
-    $$("#sideMenu .side-item").forEach((b) => b.addEventListener("click", () => {
-      setView(b.dataset.view);
-      closeSidenav();
-    }));
+    $("#sideMenu").innerHTML = SIDE_ITEMS.map((it) => {
+      const n = it.noBadge ? null : sideBadge(it);
+      return `<button class="side-item" data-side="${it.key}" title="${U.attr(it.label)}">
+        <svg class="ic"><use href="#${it.icon}"/></svg>
+        <span class="sn-label">${U.esc(it.label)}</span>
+        ${it.noBadge ? "" : `<span class="sn-badge">${n == null ? 0 : n}</span>`}
+      </button>`;
+    }).join("");
+    $$("#sideMenu .side-item").forEach((b) => b.addEventListener("click", () => goSide(b.dataset.side)));
     markMenu();
   };
 
+  /* 문서 수가 바뀔 때 배지만 다시 칠한다 */
+  const renderSideCounts = () => {
+    $$("#sideMenu .side-item").forEach((b) => {
+      const it = SIDE_ITEMS.find((x) => x.key === b.dataset.side);
+      if (!it || it.noBadge) return;
+      const badge = b.querySelector(".sn-badge");
+      if (badge) { const n = sideBadge(it); badge.textContent = n == null ? 0 : n; }
+    });
+  };
+
+  const sideKeyFor = () => {
+    if (S.view === "minutes") return "minutes";
+    if (S.view === "results") return "results";
+    if (S.view === "program") return S.programFilter === "report" ? "report" : S.programFilter === "plan" ? "plan" : null;
+    if (S.view === "members") return "members";
+    if (S.view === "category" || S.view === "docs") {
+      if (S.folderId) {
+        const f = findFolder(S.folderId);
+        if (f && Number(f.category) === 1 && /회의\s*사진/.test(f.name || "")) return "photos";
+      }
+      const cid = Number(S.categoryId);
+      if (cid === 1 || cid === 2) return "minutes";
+      if (cid === 7) return "results";
+      if (cid === 8) return "compassion";
+      if (cid === 5) return "officers";
+      if (cid === 9) return "plan";
+    }
+    return null;
+  };
+
   const markMenu = () => {
-    let active = S.view;
-    if (active === "category" || active === "docs") active = "docs";
-    $$("#sideMenu .side-item").forEach((b) => b.classList.toggle("active", b.dataset.view === active));
+    const key = sideKeyFor();
+    $$("#sideMenu .side-item").forEach((b) => b.classList.toggle("active", b.dataset.side === key));
+  };
+
+  const goSide = (key) => {
+    closeSidenav();
+    if (key === "permissions") {
+      if (window.Admin) Admin.open();
+      return;
+    }
+    if (key === "photos") { openMeetingPhotoFolder(); return; }
+    if (key === "compassion") { S.categoryId = 8; S.folderId = null; setView("category"); return; }
+    if (key === "officers") { S.categoryId = 5; S.folderId = null; setView("category"); return; }
+    if (key === "members") { S.folderId = null; setView("members"); return; }
+    if (key === "plan" || key === "report") { S.folderId = null; S.programFilter = key; setView("program"); return; }
+    setView(key); /* minutes · results → 허브 */
+  };
+
+  /* 회원 명단 (관리자는 구성원 명부, 그 외는 명단 문서) */
+  const loadMembers = async () => {
+    if (!store.isAdmin()) { S.members = null; return; }
+    try { S.members = await store.listProfiles(); } catch (e) { S.members = null; }
   };
 
   const setView = (name, opts = {}) => {
     S.view = name;
     $("#viewHome").hidden = name !== "home";
-    $("#viewHub").hidden = !["category", "archive", "finance", "meetings", "agenda", "staff", "election", "notice", "projects", "handover"].includes(name);
+    $("#viewHub").hidden = !["category", "archive", "finance", "meetings", "agenda", "staff", "election", "notice", "projects", "handover", "minutes", "results", "program", "members"].includes(name);
     $("#viewDoc").hidden = name !== "docs";
     markMenu();
     if (!opts.silent) renderCurrentView();
@@ -213,6 +308,8 @@
     else if (S.view === "category") renderCategory();
     else if (S.view === "archive") renderArchive();
     else if (S.view === "finance") renderFinance();
+    else if (S.view === "program") renderProgram();
+    else if (S.view === "members") renderMembers();
     else renderHub(S.view);
   };
 
@@ -384,6 +481,7 @@
 
   /* ---------------- 최근 문서 ---------------- */
   const renderRecent = () => {
+    renderSideCounts();
     const rows = store.docIndex.filter(inYear).slice(0, 6);
     $("#recentList").innerHTML = rows.length ? rows.map((d) => `
       <button class="recent-row" data-doc="${d.id}">
@@ -609,6 +707,23 @@
      메뉴별 허브
      ===================================================================== */
   const HUB = {
+    minutes: {
+      title: "자치회의록 관리", icon: "i-hall", cats: [1, 2],
+      desc: "자치회의록 원본(1번)과 게시용 회의록(2번)을 함께 봅니다.",
+      actions: [
+        { label: "새 회의록", icon: "i-plus", primary: true, run: () => newDoc({ category: 1 }) },
+        { label: "회의록 AI 초안", icon: "i-sparkle", run: () => { S.categoryId = 1; openAi("minutes"); } },
+        { label: "회의 사진", icon: "i-image", run: () => openMeetingPhotoFolder() }
+      ]
+    },
+    results: {
+      title: "자치회의 결과보고서", icon: "i-check", cats: [7],
+      desc: "안건별 결정 사항·담당자·처리 결과를 결과보고서로 정리합니다.",
+      actions: [
+        { label: "결과보고서 작성", icon: "i-plus", primary: true, run: () => newDoc({ category: 7 }) },
+        { label: "결과보고서 AI 초안", icon: "i-sparkle", run: () => { S.categoryId = 7; openAi("report"); } }
+      ]
+    },
     meetings: {
       title: "회의 관리", icon: "i-calendar", cats: [1, 7],
       desc: "자치회의록(1번)과 회의 결과(7번)를 함께 봅니다. 회의록 초안은 AI 도우미로 만들 수 있어요.",
@@ -696,6 +811,78 @@
       }).join("")}`;
     $$("#viewHub [data-hact]").forEach((b) => b.addEventListener("click", () => cfg.actions[Number(b.dataset.hact)].run()));
     $$("#viewHub [data-gocat]").forEach((b) => b.addEventListener("click", () => { S.categoryId = Number(b.dataset.gocat); S.folderId = null; setView("category"); }));
+    bindDocCards($("#viewHub"));
+  };
+
+  /* ---------------- 프로그램 계획서 · 보고서 (9번 분류) ---------------- */
+  const renderProgram = () => {
+    const kind = ["plan", "report", "all"].includes(S.programFilter) ? S.programFilter : "plan";
+    const rows = programDocs(kind);
+    const title = kind === "report" ? "프로그램 보고서" : kind === "all" ? "프로그램 계획서 및 보고서" : "프로그램 계획서";
+    $("#viewHub").innerHTML = `
+      <div class="hub-head">
+        <span class="hub-ico"><svg class="ic"><use href="#${kind === "report" ? "i-check" : "i-plan"}"/></svg></span>
+        <div>
+          <h1>${title}</h1>
+          <p>9번 분류 ‘프로그램 계획서 및 보고서’에서 ${kind === "all" ? "전체 문서" : kind === "report" ? "보고서" : "계획서"}를 모았습니다. <b style="color:var(--navy)">${rows.length}</b>건</p>
+        </div>
+        <div class="hub-actions">
+          <button class="btn primary" id="progNew"><svg class="ic"><use href="#i-plus"/></svg>${kind === "report" ? "보고서 작성" : "계획서 작성"}</button>
+          <button class="btn" id="progAi"><svg class="ic"><use href="#i-sparkle"/></svg>AI 초안</button>
+          <button class="btn" id="progImport"><svg class="ic"><use href="#i-upload"/></svg>파일 불러오기</button>
+        </div>
+      </div>
+      <div class="hub-tabs">
+        <button class="hub-tab${kind === "plan" ? " active" : ""}" data-prog="plan">계획서 (${programDocs("plan").length})</button>
+        <button class="hub-tab${kind === "report" ? " active" : ""}" data-prog="report">보고서 (${programDocs("report").length})</button>
+        <button class="hub-tab${kind === "all" ? " active" : ""}" data-prog="all">9번 전체 (${programDocs("all").length})</button>
+      </div>
+      ${rows.length ? `<div class="doc-grid">${rows.map(docCard).join("")}</div>`
+        : `<div class="empty-panel"><b>${kind === "report" ? "보고서" : "계획서"} 문서가 없습니다 </b>‘${kind === "report" ? "보고서 작성" : "계획서 작성"}’으로 새로 쓰거나, 9번 분류의 문서를 ‘9번 전체’에서 확인할 수 있습니다.</div>`}`;
+    $$("#viewHub [data-prog]").forEach((b) => b.addEventListener("click", () => { S.programFilter = b.dataset.prog; renderProgram(); markMenu(); }));
+    $("#progNew").addEventListener("click", () => newDoc({ category: 9 }));
+    $("#progAi").addEventListener("click", () => { S.categoryId = 9; openAi(kind === "report" ? "report" : "plan"); });
+    $("#progImport").addEventListener("click", () => openOpenDialog({ tab: "local", category: 9 }));
+    bindDocCards($("#viewHub"));
+  };
+
+  /* ---------------- 회원 명단 ---------------- */
+  const renderMembers = () => {
+    const roster = S.members || [];
+    const ROLES = window.HUB_ROLES;
+    const roleName = (r) => (ROLES[r] ? ROLES[r].label : r || "-");
+    const statusName = { active: "승인", pending: "대기", disabled: "중지" };
+    const nameDocs = docsByCat(5).filter((d) => /명단/.test((d.doc_type || "") + " " + (d.title || "")));
+    $("#viewHub").innerHTML = `
+      <div class="hub-head">
+        <span class="hub-ico"><svg class="ic"><use href="#i-users"/></svg></span>
+        <div>
+          <h1>회원 명단</h1>
+          <p>자치회 구성원 명부입니다. <b style="color:var(--navy)">${rosterCount()}</b>명</p>
+        </div>
+        <div class="hub-actions">
+          <button class="btn" id="memReload"><svg class="ic"><use href="#i-refresh"/></svg>새로고침</button>
+          <button class="btn" id="memPerm"><svg class="ic"><use href="#i-shield"/></svg>권한 관리</button>
+        </div>
+      </div>
+      ${roster.length ? `
+        <div class="panel-card"><div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>번호</th><th>이름</th><th>직책</th><th>상태</th><th>가입일</th></tr></thead>
+            <tbody>${roster.map((m, i) => `<tr>
+              <td class="muted">${i + 1}</td>
+              <td><b>${U.esc(m.display_name || "이름 없음")}</b></td>
+              <td>${U.esc(roleName(m.role))}</td>
+              <td>${U.esc(statusName[m.status] || m.status || "-")}</td>
+              <td class="muted">${U.koDate(m.created_at)}</td>
+            </tr>`).join("")}</tbody>
+          </table>
+        </div></div>`
+        : `<div class="empty-panel"><b>구성원 명부를 볼 수 없습니다</b>${store.isActive() ? "구성원 명단은 최고 관리자·회장만 볼 수 있습니다." : "로그인하면 자치회 구성원 명부를 볼 수 있습니다."}</div>`}
+      ${nameDocs.length ? `<div class="hub-section-title">임원서류·후보의 명단 문서 <span class="count">${nameDocs.length}</span></div>
+        <div class="doc-grid">${nameDocs.map(docCard).join("")}</div>` : ""}`;
+    $("#memReload").addEventListener("click", async () => { await loadMembers(); renderMembers(); renderSideCounts(); });
+    $("#memPerm").addEventListener("click", () => { if (window.Admin) Admin.open(); });
     bindDocCards($("#viewHub"));
   };
 
@@ -2266,6 +2453,26 @@
   const openSidenav = () => { $("#sidenav").classList.add("open"); $("#sidenavBackdrop").hidden = false; };
   const closeSidenav = () => { $("#sidenav").classList.remove("open"); $("#sidenavBackdrop").hidden = true; };
 
+  /* 서식 목록 사이드바 접기/펼치기 (PC·태블릿) */
+  const SIDE_KEY = "hub.sideCollapsed";
+  const sidePref = () => { try { return localStorage.getItem(SIDE_KEY) === "1"; } catch (e) { return false; } };
+  const applySideCollapsed = (collapsed) => {
+    const c = !!collapsed && window.innerWidth > 900;
+    $("#sidenav").classList.toggle("collapsed", c);
+    const btn = $("#btnSideCollapse");
+    if (btn) {
+      const use = btn.querySelector("use");
+      if (use) use.setAttribute("href", c ? "#i-panel-right" : "#i-panel-left");
+      btn.title = c ? "서식 목록 펼치기" : "서식 목록 접기";
+      btn.setAttribute("aria-label", btn.title);
+    }
+    try { Editor.relayout(); } catch (e) { /* 편집기 준비 전이면 무시 */ }
+  };
+  const setSideCollapsed = (collapsed) => {
+    try { localStorage.setItem(SIDE_KEY, collapsed ? "1" : "0"); } catch (e) { /* 무시 */ }
+    applySideCollapsed(collapsed);
+  };
+
   /* 분류 패널 접기/펼치기 (PC·태블릿) */
   const EXPLORER_KEY = "hub.explorerCollapsed";
   const applyExplorer = (collapsed) => {
@@ -2385,9 +2592,17 @@
     $("#btnLogout").addEventListener("click", doLogout);
     $("#btnBurger").addEventListener("click", () => { openSidenav(); setMobileTab("doc"); });
     $("#sidenavBackdrop").addEventListener("click", closeSidenav);
+    $("#btnSideCollapse").addEventListener("click", () => {
+      if (window.innerWidth <= 900) { closeSidenav(); return; }
+      setSideCollapsed(!$("#sidenav").classList.contains("collapsed"));
+    });
+    $("#btnBrand").addEventListener("click", () => setView("home"));
+    $("#btnHome").addEventListener("click", () => setView("home"));
+    $("#btnArchive").addEventListener("click", () => setView("archive"));
     $("#btnExplorerCollapse").addEventListener("click", () => setExplorerCollapsed(true));
     $("#btnExplorerOpen").addEventListener("click", () => setExplorerCollapsed(false));
     applyExplorer(explorerPref());
+    applySideCollapsed(sidePref());
     $$("#mobileTabs button").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.tab === "menu") { openSidenav(); setMobileTab("doc"); return; }
       closeSidenav();
@@ -2424,6 +2639,7 @@
       Editor.relayout();
       if (window.innerWidth >= 900) closeSidenav();
       applyExplorer(explorerPref());
+      applySideCollapsed(sidePref());
     }, 200));
     $("#aiEngine").textContent = AI.isRemoteOn() ? "외부 API 연결" : "내장 엔진";
     setMobileTab("doc");

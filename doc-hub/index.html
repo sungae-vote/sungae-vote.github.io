@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261214e">
+<link rel="stylesheet" href="css/styles.css?v=20261214f">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true">
@@ -65,6 +65,8 @@
   <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.2 4.5v15"/><path d="m16 9.6-2 2.4 2 2.4"/></symbol>
+  <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.2 4.5v15"/><path d="m13.2 9.6 2 2.4-2 2.4"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11 11 20a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-4.5"/></symbol>
@@ -87,15 +89,19 @@
   <!-- ===================== 상단 헤더 ===================== -->
   <header class="topbar">
     <button class="hamburger" id="btnBurger" aria-label="메뉴 열기"><svg class="ic"><use href="#i-menu"/></svg></button>
-    <div class="brand">
+    <button class="brand" id="btnBrand" title="홈으로">
       <span class="brand-mark"><svg viewBox="0 0 24 24" class="heart"><path d="M12 21 4.4 13.3a4.9 4.9 0 0 1 6.9-6.9l.7.7.7-.7a4.9 4.9 0 0 1 6.9 6.9Z"/></svg></span>
       <span class="brand-text">
         <strong><span class="brand-year">2027</span> 성애원 아동자치회</strong>
         <span>통합 문서관리 시스템</span>
       </span>
-    </div>
+    </button>
     <div class="slogan" aria-hidden="true">함께 만드는 더 좋은 성애원</div>
     <div class="top-actions">
+      <div class="top-quick">
+        <button class="tq" id="btnHome" title="홈" aria-label="홈"><svg class="ic"><use href="#i-home"/></svg><span>홈</span></button>
+        <button class="tq" id="btnArchive" title="자료실" aria-label="자료실"><svg class="ic"><use href="#i-archive"/></svg><span>자료실</span></button>
+      </div>
       <label class="year-filter" title="연도로 문서 보기">
         <svg class="ic"><use href="#i-calendar"/></svg>
         <select id="yearFilter">
@@ -130,7 +136,11 @@
   <div class="shell">
     <!-- ===================== 왼쪽 네이비 메뉴 ===================== -->
     <aside class="sidenav" id="sidenav">
-      <nav class="side-menu" id="sideMenu" aria-label="주 메뉴"></nav>
+      <div class="sidenav-head">
+        <span class="sn-title">자치회 서식 목록</span>
+        <button class="sn-collapse" id="btnSideCollapse" title="서식 목록 접기" aria-label="서식 목록 접기"><svg class="ic"><use href="#i-panel-left"/></svg></button>
+      </div>
+      <nav class="side-menu" id="sideMenu" aria-label="자치회 서식 목록"></nav>
       <div class="sidenav-foot">
         <svg class="building" viewBox="0 0 120 64" aria-hidden="true"><use href="#i-building"/></svg>
         <p>2027년 아동자치회<br><span>통합 문서관리 시스템</span></p>
@@ -335,13 +345,13 @@
 <input type="file" id="docFileInput" hidden accept=".hwpx,.hwp,.docx,.txt,.md,.markdown,.html,.htm,.csv,.pdf,application/pdf,text/plain">
 
 <script src="vendor/supabase-js.min.js"></script>
-<script src="js/config.js?v=20261214e"></script>
-<script src="js/util.js?v=20261214e"></script>
-<script src="js/store.js?v=20261214e"></script>
-<script src="js/ai.js?v=20261214e"></script>
-<script src="js/editor.js?v=20261214e"></script>
-<script src="js/importer.js?v=20261214e"></script>
-<script src="js/admin.js?v=20261214e"></script>
-<script src="js/app.js?v=20261214e"></script>
+<script src="js/config.js?v=20261214f"></script>
+<script src="js/util.js?v=20261214f"></script>
+<script src="js/store.js?v=20261214f"></script>
+<script src="js/ai.js?v=20261214f"></script>
+<script src="js/editor.js?v=20261214f"></script>
+<script src="js/importer.js?v=20261214f"></script>
+<script src="js/admin.js?v=20261214f"></script>
+<script src="js/app.js?v=20261214f"></script>
 </body>
 </html>
