@@ -29,8 +29,8 @@
   --shadow-sm: 0 1px 2px rgba(16, 38, 70, .06);
   --shadow: 0 8px 30px rgba(16, 38, 70, .12);
   --topbar-h: 68px;
-  --sidenav-w: 178px;
-  --explorer-w: 332px;
+  --sidenav-w: 92px;
+  --explorer-w: 236px;
   --mobile-tabs-h: 58px;
 }
 
@@ -198,10 +198,11 @@ a { color: var(--blue); }
 .side-item {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   border: none; background: transparent; color: rgba(255,255,255,.82);
-  padding: 6px 4px 5px; border-radius: 8px; position: relative;
-  font-size: 12px; letter-spacing: -.2px;
+  padding: 7px 2px 6px; border-radius: 8px; position: relative;
+  font-size: 11.5px; letter-spacing: -.3px; line-height: 1.15;
 }
-.side-item .ic { width: 21px; height: 21px; stroke-width: 1.75; }
+.side-item > span { white-space: nowrap; }
+.side-item .ic { width: 20px; height: 20px; stroke-width: 1.75; }
 .side-item:hover { background: rgba(255,255,255,.10); color: #fff; }
 .side-item.active { background: rgba(255,255,255,.16); color: #fff; font-weight: 700; }
 .side-item.active::before {
@@ -210,26 +211,40 @@ a { color: var(--blue); }
 }
 .side-item.active .ic { color: #fff; }
 .side-badge {
-  position: absolute; top: 5px; right: 10px; min-width: 16px; height: 16px; padding: 0 4px;
+  position: absolute; top: 5px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: 999px; background: #F5B301; color: #1B2C44; font-size: 10px; font-weight: 800;
   display: grid; place-items: center; line-height: 1;
 }
 .sidenav-foot {
   border-top: 1px solid rgba(255,255,255,.16);
-  padding: 14px 10px 16px; text-align: center;
+  padding: 12px 4px 14px; text-align: center;
 }
 .sidenav-foot .building {
-  width: 104px; height: 58px; fill: none; stroke: rgba(255,255,255,.82);
-  stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round;
+  width: 62px; height: 34px; fill: none; stroke: rgba(255,255,255,.82);
+  stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round;
 }
-.sidenav-foot p { margin: 8px 0 0; font-size: 11px; color: rgba(255,255,255,.92); line-height: 1.5; font-weight: 700; }
-.sidenav-foot p span { font-weight: 400; font-size: 10px; color: rgba(255,255,255,.62); }
+.sidenav-foot p { margin: 7px 0 0; font-size: 9.5px; color: rgba(255,255,255,.92); line-height: 1.45; font-weight: 700; word-break: keep-all; }
+.sidenav-foot p span { font-weight: 400; font-size: 9px; color: rgba(255,255,255,.62); }
 .sidenav-backdrop { display: none; }
 
 /* ---------------- 두 번째 패널: 문서 분류 ---------------- */
 .explorer {
   width: var(--explorer-w); flex: none; height: 100%; display: flex; flex-direction: column;
   background: var(--panel); border-right: 1px solid var(--line); min-height: 0; overflow: hidden;
+  position: relative;
+}
+/* 분류 패널을 접었을 때 왼쪽에 남는 얇은 손잡이 */
+.explorer-rail {
+  flex: none; width: 26px; height: 100%; display: flex; flex-direction: column;
+  align-items: center; gap: 9px; padding: 12px 0;
+  border: none; border-right: 1px solid var(--line);
+  background: var(--panel); color: var(--muted);
+}
+.explorer-rail:hover { background: var(--gray-50); color: var(--navy); }
+.explorer-rail .ic { width: 14px; height: 14px; }
+.explorer-rail .rail-label {
+  writing-mode: vertical-rl; white-space: nowrap; font-size: 10.5px; font-weight: 700;
+  letter-spacing: 1.2px; color: var(--muted-2);
 }
 .explorer-main { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .explorer-head {
@@ -241,6 +256,9 @@ a { color: var(--blue); }
   display: flex; align-items: center; gap: 7px; letter-spacing: -.3px;
 }
 .explorer-head h2 .ic { width: 18px; height: 18px; color: #42536B; }
+.exp-actions { display: flex; align-items: center; gap: 3px; }
+.exp-actions .mini.icon-only { padding: 4px; }
+.exp-actions .mini .ic { width: 12px; height: 12px; }
 .menu-search { position: relative; display: flex; align-items: center; gap: 6px; padding: 2px 12px 10px; }
 .menu-search .ic { position: absolute; left: 22px; color: var(--muted-2); width: 15px; height: 15px; }
 .menu-search input {
@@ -256,21 +274,21 @@ a { color: var(--blue); }
 .cat-tree { display: flex; flex-direction: column; gap: 1px; }
 .cat-node { display: flex; flex-direction: column; }
 .cat-row, .folder-row, .group-row {
-  display: flex; align-items: center; gap: 6px; width: 100%;
+  display: flex; align-items: center; gap: 5px; width: 100%;
   border: none; background: transparent; border-radius: 6px;
-  padding: 6px 6px; text-align: left; color: var(--text); font-size: 12.5px;
+  padding: 6px 5px; text-align: left; color: var(--text); font-size: 12px;
   line-height: 1.25;
 }
 .cat-row:hover, .folder-row:hover, .group-row:hover { background: var(--gray-50); }
 .cat-row.active, .folder-row.active { background: var(--blue-soft); color: var(--blue-2); font-weight: 700; }
 .cat-row.active .folder-ico, .folder-row.active .folder-ico { color: var(--gold-2); }
-.caret { width: 14px; height: 14px; color: var(--muted-2); transition: transform .15s; flex: none; }
+.caret { width: 13px; height: 13px; color: var(--muted-2); transition: transform .15s; flex: none; }
 .caret.open { transform: rotate(90deg); }
-.folder-ico { width: 17px; height: 17px; color: var(--gold); fill: rgba(245,179,1,.14); stroke-width: 1.6; flex-shrink: 0; }
+.folder-ico { width: 16px; height: 16px; color: var(--gold); fill: rgba(245,179,1,.14); stroke-width: 1.6; flex-shrink: 0; }
 .cat-name, .folder-name, .group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cat-count, .folder-count {
   font-size: 10.5px; color: var(--muted); background: var(--gray-100);
-  border-radius: 999px; padding: 1px 6px; min-width: 20px; text-align: center;
+  border-radius: 999px; padding: 1px 5px; min-width: 18px; text-align: center;
 }
 .cat-row.active .cat-count, .folder-row.active .folder-count { background: #fff; color: var(--blue-2); }
 .cat-num { font-size: 11px; color: var(--muted-2); font-weight: 700; min-width: 12px; }
@@ -456,6 +474,7 @@ a { color: var(--blue); }
 .doc-actionbar {
   display: flex; align-items: center; gap: 10px; padding: 8px 14px;
   background: var(--panel); border-bottom: 1px solid var(--line);
+  overflow-x: auto; flex-wrap: nowrap;
 }
 .ab-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; flex: 0 0 auto; }
 .ab-right { margin-left: auto; display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
@@ -1026,7 +1045,7 @@ body.printing { overflow: visible; }
 
 /* ---------------- 반응형 ---------------- */
 @media (max-width: 1280px) {
-  :root { --explorer-w: 296px; --sidenav-w: 162px; }
+  :root { --explorer-w: 228px; --sidenav-w: 92px; }
   .slogan { font-size: 21px; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-grid { grid-template-columns: 1fr; }
@@ -1058,18 +1077,23 @@ body.printing { overflow: visible; }
 
   .shell { display: block; height: calc(100vh - var(--topbar-h) - var(--mobile-tabs-h) - env(safe-area-inset-bottom, 0px)); }
   .sidenav {
-    position: fixed; left: 0; top: var(--topbar-h); bottom: 0; width: 232px; z-index: 66;
+    position: fixed; left: 0; top: var(--topbar-h); bottom: 0; width: 172px; z-index: 66;
     transform: translateX(-102%); transition: transform .2s ease;
-    padding-bottom: 0; box-shadow: 10px 0 30px rgba(10,25,45,.2);
+    padding-bottom: calc(var(--mobile-tabs-h) + env(safe-area-inset-bottom, 0px));
+    box-shadow: 10px 0 30px rgba(10,25,45,.2);
   }
   .sidenav.open { transform: translateX(0); }
   .sidenav.open ~ .sidenav-backdrop { display: block; position: fixed; inset: var(--topbar-h) 0 0 0; background: rgba(15,25,40,.28); z-index: 64; }
-  .side-menu { padding: 8px 10px 16px; }
-  .side-item { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 10px 12px; font-size: 13px; }
-  .side-item .ic { width: 19px; height: 19px; }
-  .side-item.active::before { left: -10px; top: 8px; bottom: 8px; }
-  .sidenav-foot { padding: 10px; }
-  .sidenav-foot .building { width: 84px; height: 46px; }
+  .side-menu { padding: 6px 8px 12px; }
+  .side-item { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 8px 10px; font-size: 12.5px; }
+  .side-item .ic { width: 18px; height: 18px; }
+  .side-item.active::before { left: -8px; top: 6px; bottom: 6px; }
+  .sidenav-foot { padding: 9px 6px 11px; }
+  .sidenav-foot .building { width: 60px; height: 33px; }
+  .sidenav-foot p { font-size: 9.5px; }
+
+  /* 분류 패널 접기는 PC 전용 */
+  .exp-actions #btnExplorerCollapse, .explorer-rail { display: none !important; }
 
   .explorer {
     width: 100%; height: 100%; border-right: none; display: none;

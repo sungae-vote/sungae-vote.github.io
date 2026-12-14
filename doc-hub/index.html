@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261213f">
+<link rel="stylesheet" href="css/styles.css?v=20261214a">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true">
@@ -144,7 +144,10 @@
       <div class="explorer-main" id="explorerMain">
         <div class="explorer-head">
           <h2><svg class="ic"><use href="#i-folder-open"/></svg>문서 분류</h2>
-          <button class="mini icon-only" id="btnAddRootFolder" title="분류 폴더 추가"><svg class="ic"><use href="#i-plus"/></svg></button>
+          <div class="exp-actions">
+            <button class="mini icon-only" id="btnAddRootFolder" title="분류 폴더 추가"><svg class="ic"><use href="#i-plus"/></svg></button>
+            <button class="mini icon-only" id="btnExplorerCollapse" title="분류 패널 접기(A4 넓게 보기)" aria-label="분류 패널 접기"><svg class="ic"><use href="#i-chevron-left"/></svg></button>
+          </div>
         </div>
         <div class="menu-search">
           <svg class="ic"><use href="#i-search"/></svg>
@@ -164,8 +167,12 @@
         <div id="recentList" class="recent-list"></div>
       </div>
     </aside>
+    <!-- 분류 패널을 접었을 때 남는 손잡이 -->
+    <button class="explorer-rail" id="btnExplorerOpen" hidden title="분류 패널 펼치기" aria-label="분류 패널 펼치기">
+      <svg class="ic"><use href="#i-chevron-right"/></svg>
+      <span class="rail-label">문서 분류</span>
+    </button>
 
-    <!-- ===================== 오른쪽 메인 ===================== -->
     <main class="main" id="main">
       <!-- 홈 대시보드 -->
       <section class="view view-home" id="viewHome" hidden></section>
@@ -329,13 +336,13 @@
 <input type="file" id="docFileInput" hidden accept=".hwpx,.hwp,.docx,.txt,.md,.markdown,.html,.htm,.csv,.pdf,application/pdf,text/plain">
 
 <script src="vendor/supabase-js.min.js"></script>
-<script src="js/config.js?v=20261213f"></script>
-<script src="js/util.js?v=20261213f"></script>
-<script src="js/store.js?v=20261213f"></script>
-<script src="js/ai.js?v=20261213f"></script>
-<script src="js/editor.js?v=20261213f"></script>
-<script src="js/importer.js?v=20261213f"></script>
-<script src="js/admin.js?v=20261213f"></script>
-<script src="js/app.js?v=20261213f"></script>
+<script src="js/config.js?v=20261214a"></script>
+<script src="js/util.js?v=20261214a"></script>
+<script src="js/store.js?v=20261214a"></script>
+<script src="js/ai.js?v=20261214a"></script>
+<script src="js/editor.js?v=20261214a"></script>
+<script src="js/importer.js?v=20261214a"></script>
+<script src="js/admin.js?v=20261214a"></script>
+<script src="js/app.js?v=20261214a"></script>
 </body>
 </html>

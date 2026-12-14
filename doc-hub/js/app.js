@@ -234,7 +234,7 @@
 
   const folderRowHTML = (f, depth, label) => {
     const active = S.folderId === f.id;
-    return `<div class="folder-row${active ? " active" : ""}" data-folder="${f.id}" style="padding-left:${10 + depth * 14}px" role="button" tabindex="0">
+    return `<div class="folder-row${active ? " active" : ""}" data-folder="${f.id}" style="padding-left:${10 + depth * 14}px" role="button" tabindex="0" title="${U.esc(label || f.name)}">
       <span class="folder-ico-wrap" style="width:14px"></span>
       <svg class="ic folder-ico"><use href="#i-folder"/></svg>
       <span class="folder-name">${U.esc(label || f.name)}</span>
@@ -300,7 +300,7 @@
       const open = isOpen("c" + c.id);
       const active = S.categoryId === c.id && !S.folderId && (S.view === "category");
       return `<div class="cat-node">
-        <div class="cat-row${active ? " active" : ""}" data-cat="${c.id}" role="button" tabindex="0">
+        <div class="cat-row${active ? " active" : ""}" data-cat="${c.id}" role="button" tabindex="0" title="${U.esc(c.name)}">
           <svg class="ic caret ${open ? "open" : ""}" data-toggle-cat="${c.id}"><use href="#i-chevron-right"/></svg>
           <svg class="ic folder-ico"><use href="#i-folder"/></svg>
           <span class="cat-num">${c.id}.</span>
@@ -2386,6 +2386,23 @@
   const openSidenav = () => { $("#sidenav").classList.add("open"); $("#sidenavBackdrop").hidden = false; };
   const closeSidenav = () => { $("#sidenav").classList.remove("open"); $("#sidenavBackdrop").hidden = true; };
 
+  /* 분류 패널 접기/펼치기 (PC·태블릿) */
+  const EXPLORER_KEY = "hub.explorerCollapsed";
+  const applyExplorer = (collapsed) => {
+    const c = !!collapsed && window.innerWidth > 900;
+    document.body.classList.toggle("explorer-collapsed", c);
+    $("#explorer").hidden = c;
+    $("#btnExplorerOpen").hidden = !c;
+    try { Editor.setZoom(Editor.zoom); } catch (e) { /* 편집기 준비 전이면 무시 */ }
+  };
+  const setExplorerCollapsed = (collapsed) => {
+    try { localStorage.setItem(EXPLORER_KEY, collapsed ? "1" : "0"); } catch (e) { /* 무시 */ }
+    applyExplorer(collapsed);
+  };
+  const explorerPref = () => {
+    try { return localStorage.getItem(EXPLORER_KEY) === "1"; } catch (e) { return false; }
+  };
+
   const bindGlobal = () => {
     bindTreeEvents();
     renderRibbonActs();
@@ -2489,6 +2506,9 @@
     $("#btnLogout").addEventListener("click", doLogout);
     $("#btnBurger").addEventListener("click", () => { openSidenav(); setMobileTab("doc"); });
     $("#sidenavBackdrop").addEventListener("click", closeSidenav);
+    $("#btnExplorerCollapse").addEventListener("click", () => setExplorerCollapsed(true));
+    $("#btnExplorerOpen").addEventListener("click", () => setExplorerCollapsed(false));
+    applyExplorer(explorerPref());
     $$("#mobileTabs button").forEach((b) => b.addEventListener("click", () => {
       if (b.dataset.tab === "menu") { openSidenav(); setMobileTab("doc"); return; }
       closeSidenav();
@@ -2523,6 +2543,7 @@
     window.addEventListener("resize", U.debounce(() => {
       Editor.setZoom(Editor.zoom);
       if (window.innerWidth >= 900) closeSidenav();
+      applyExplorer(explorerPref());
     }, 200));
     $("#aiEngine").textContent = AI.isRemoteOn() ? "외부 API 연결" : "내장 엔진";
     setMobileTab("doc");
