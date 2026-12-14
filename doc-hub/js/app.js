@@ -78,6 +78,7 @@
       await store.loadDocIndex();
       if (store.isAdmin() && store.isActive()) {
         try { await store.ensureDefaultFolders(); } catch (e) { console.warn(e); }
+        try { await ensurePhotoFolder(); } catch (e) { console.warn(e); }
       }
     } catch (e) { console.warn("데이터 로드", e); }
     renderMenu();
@@ -85,6 +86,16 @@
     renderRecent();
     renderAuthState();
     renderCurrentView();
+  };
+
+  /* 1번 분류에 ‘회의 사진’ 폴더가 없으면 만들어 둔다 (관리자 로그인 때) */
+  const ensurePhotoFolder = async () => {
+    if (!store.isActive() || !store.isStaff()) return false;
+    if (store.folders.some((f) => f.category === 1 && /회의\s*사진/.test(f.name || ""))) return false;
+    await store.createFolder(1, "회의 사진", null);
+    await store.loadFolders();
+    renderTree();
+    return true;
   };
 
   const restoreLastDoc = async () => {
