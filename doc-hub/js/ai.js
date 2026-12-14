@@ -50,7 +50,9 @@
 
   function agendaList(agenda, catId) {
     const items = String(agenda || "")
-      .split(/\n|·|ㆍ|;/).map((s) => s.replace(/^[-•\d.\s)]+/, "").trim()).filter(Boolean);
+      .split(/\n|·|ㆍ|;/)
+      .map((s) => s.replace(/^[\s\-•·]*\d{1,2}[.)]\s*/, "").replace(/^[\s\-•·]+/, "").trim())
+      .filter(Boolean);
     if (!items.length) return DEFAULT_AGENDAS[catId] || DEFAULT_AGENDAS.default;
     return items;
   }
@@ -85,7 +87,116 @@
   /* =========================================================
      1. 문서 초안 작성 (분류별)
      ========================================================= */
+  /* =========================================================
+     자치회의록 양식 (성애원 실제 서식과 동일한 표 모양)
+     ========================================================= */
+  const MNT_SIGN = ["담당", "자치회장", "과장", "국장", "원장"];
+
+  function splitDateTime(v) {
+    const s = String(v || "").trim();
+    const m = s.match(/^(.*?)\s+((?:\uc624\uc804|\uc624\ud6c4)\s*\d{1,2}(?::\d{2})?|\d{1,2}:\d{2}|\d{1,2}\s*\uc2dc.*)$/);
+    if (m) return [m[1].trim(), m[2].trim()];
+    return [s, ""];
+  }
+
+  function countPeople(v) {
+    const s = String(v || "");
+    const att = s.match(/\ucc38\uc11d\s*(\d+)\s*\uba85/);
+    const abs = s.match(/\ubd88\ucc38\s*(\d+)\s*\uba85/);
+    const all = s.match(/\d+/g) || [];
+    return { att: att ? att[1] : (all[0] || ""), abs: abs ? abs[1] : "" };
+  }
+
+  function minutesForm(c, opts = {}) {
+    const x = ctxDefaults(c || {});
+    const fill = opts.fill !== false;
+    const cid = (c && c.category && c.category.id) || 1;
+    const agendas = fill ? agendaList(x.agenda, cid) : [];
+    const [d1, d2] = splitDateTime(fill ? x.date : "");
+    const cnt = countPeople(fill ? x.people : "");
+    const people = fill ? String(x.people || "") : "";
+    const nb = (v) => (v == null || v === "" ? "&nbsp;" : v);
+    const title = "자치회의록";
+    const org = x.org || "성애원 아동자치회";
+
+    const election = fill && /\uc120\uac70|\uac1c\ud45c|\ud1b5\ud45c/.test([x.title, x.agenda, c && c.instruction, c && c.text].join(" "));
+
+    const bodyBlocks = fill ? agendas.map((a, i) => {
+      const note = (c && c.notes && c.notes[i]) ? c.notes[i] : "";
+      const line = note || `${a} \uc548\uac74\uc5d0 \ub300\ud574 \ud1a0\ub860\ud558\uc600\uc73c\uba70, \ucd94\uac00 \uc758\uacac \uc5c6\uc774 \uc704 \ub0b4\uc6a9\ub300\ub85c \uc9c4\ud589\ud558\uae30\ub85c \uacb0\uc815\ud558\uc600\uc2b5\ub2c8\ub2e4.`;
+      const tbl = (election && i === 0) ? `
+        <table class="doc-table mnt-inner"><thead><tr><th>\uc9c1\ucc45</th><th>\ud6c4\ubcf4\uc790</th><th>\ucc2c\uc131</th><th>\ubc18\ub300</th><th>\uae30\uad8c</th></tr></thead><tbody>
+          ${["\ud68c\uc7a5", "\ubd80\ud68c\uc7a5", "\uc11c\uae30", "\ud68c\uacc4"].map((r) => `<tr><td class="c">${r}</td><td>&nbsp;</td><td class="c">&nbsp;</td><td class="c">&nbsp;</td><td class="c">&nbsp;</td></tr>`).join("")}
+        </tbody></table>` : "";
+      return `<p class="mnt-h">${i + 1}) ${esc(a)}</p><p>${esc(line)}</p>${tbl}`;
+    }).join("") : `<p><br></p>`;
+
+    const agendaHTML = fill ? agendas.map((a, i) => `${i + 1}. ${esc(a)}`).join("<br>") : `<p><br></p>`;
+    const delivery = fill
+      ? ["- \ub2e4\uc74c \uc790\uce58\ud68c \uc77c\uc815\uc744 \uacf5\uc9c0\ud558\uc600\uc2b5\ub2c8\ub2e4.", "- \ud68c\uc758 \uc2dc\uac04\uc744 \uc900\uc218\ud574 \uc8fc\uc2dc\uae30 \ubc14\ub78d\ub2c8\ub2e4."].join("<br>")
+      : `<p><br></p>`;
+    const suggest = fill ? "- \ucd94\uac00 \uac74\uc758\uc0ac\ud56d \uc5c6\uc74c" : `<p><br></p>`;
+
+    return `
+<table class="doc-table mnt">
+  <colgroup><col span="20" style="width:5%"></colgroup>
+  <tbody>
+    <tr>
+      <td class="mnt-title" colspan="9" rowspan="2">${esc(title)}</td>
+      <td class="mnt-lab mnt-vert" rowspan="2">\uacb0<br>\uc7ac</td>
+      ${MNT_SIGN.map((n) => `<td class="mnt-lab c" colspan="2">${n}</td>`).join("")}
+    </tr>
+    <tr>
+      ${MNT_SIGN.map((n, i) => `<td class="mnt-appr" colspan="2" data-appr="${i + 1}"><span class="mnt-appr-name"></span><span class="mnt-appr-date"></span></td>`).join("")}
+    </tr>
+    <tr>
+      <td class="mnt-lab c" colspan="3">\uc77c &nbsp; \uc2dc</td>
+      <td class="mnt-date" colspan="3"><div class="mnt-d1">${nb(esc(d1))}</div><div class="mnt-d2">${nb(esc(d2))}</div></td>
+      <td class="mnt-lab c" colspan="2">\uc7a5 &nbsp; \uc18c</td>
+      <td colspan="3">${nb(esc(fill ? x.place : ""))}</td>
+      <td class="mnt-lab c mnt-sm" colspan="2">\uc9c4\ud589 / \uae30\ub85d</td>
+      <td colspan="7">${nb(esc(fill ? x.author : ""))}</td>
+    </tr>
+    <tr>
+      <td class="mnt-lab" rowspan="4" colspan="3">\ucc38\uc11d \ubc0f<br>\ubd88\ucc38 \ud604\ud669</td>
+      <td class="mnt-lab c" colspan="10">\ucc38\uc11d\uc790</td>
+      <td class="mnt-lab c" colspan="3">\ucc38\uc11d</td>
+      <td class="mnt-lab c" colspan="4">\ubd88\ucc38</td>
+    </tr>
+    <tr>
+      <td class="mnt-people" colspan="10">${nb(esc(people))}</td>
+      <td class="c" colspan="3">${cnt.att ? esc(cnt.att) + "\uba85" : "&nbsp;"}</td>
+      <td class="c" colspan="4">${cnt.abs ? esc(cnt.abs) + "\uba85" : "&nbsp;"}</td>
+    </tr>
+    <tr><td class="mnt-lab c" colspan="17">\ubd88\ucc38\uc790</td></tr>
+    <tr><td class="mnt-people" colspan="17">&nbsp;</td></tr>
+    <tr><td class="mnt-lab c" colspan="3">\uc8fc &nbsp; \uc81c</td><td class="mnt-row" colspan="17">${nb(esc(fill ? (x.title || "") : ""))}</td></tr>
+    <tr><td class="mnt-lab c" colspan="3">\uc548 &nbsp; \uac74</td><td class="mnt-agenda" colspan="17">${agendaHTML}</td></tr>
+    <tr><td class="mnt-lab" colspan="3">\ud68c\uc758\ub0b4\uc6a9</td><td class="mnt-body" colspan="17">${bodyBlocks}</td></tr>
+    <tr><td class="mnt-lab c" colspan="3">\uc804\ub2ec\uc0ac\ud56d</td><td class="mnt-row" colspan="17">${delivery}</td></tr>
+    <tr><td class="mnt-lab c" colspan="3">\uac74 &nbsp; \uc758</td><td class="mnt-row" colspan="17">${suggest}</td></tr>
+  </tbody>
+</table>
+<div class="page-break"></div>
+<table class="doc-table mnt mnt-photo">
+  <colgroup><col span="20" style="width:5%"></colgroup>
+  <tbody>
+    <tr>
+      <td class="mnt-lab" colspan="3" rowspan="2">\uc0ac\uc9c4 \ucca8\ubd80</td>
+      <td class="mnt-lab c" colspan="7">&lt;\ud68c\uc758 \uc0ac\uc9c4&gt;</td>
+      <td class="mnt-lab c" colspan="10">&lt;\uac8c\uc2dc \uc0ac\uc9c4&gt;</td>
+    </tr>
+    <tr>
+      <td class="mnt-photo mnt-photo-cell" colspan="7" data-photo="meeting"><span class="mnt-photo-hint">\ud074\ub9ad\ud558\uac70\ub098 \uc0ac\uc9c4\uc744 \ubd99\uc5ec\ub123\uc73c\uc138\uc694</span></td>
+      <td class="mnt-photo mnt-photo-cell" colspan="10" data-photo="post"><span class="mnt-photo-hint">\ud074\ub9ad\ud558\uac70\ub098 \uc0ac\uc9c4\uc744 \ubd99\uc5ec\ub123\uc73c\uc138\uc694</span></td>
+    </tr>
+  </tbody>
+</table>
+<p class="doc-note">${esc(org)} \u00b7 1\ucabd \uc790\uce58\ud68c\uc758\ub85d \u00b7 2\ucabd \ud68c\uc758 \uc0ac\uc9c4</p>`;
+  }
+
   function draftMinutes(c, publish) {
+    if (!publish) return minutesForm(c, { fill: true });
     const x = ctxDefaults(c);
     const agendas = agendaList(x.agenda, c.category && c.category.id);
     const rows = agendas.map((a, i) => [
@@ -806,7 +917,7 @@
 
   window.AI = {
     FIELDS, KINDS, route, routeByInstruction, spellcheck, refineHTML, summarize,
-    aiSettings, saveAiSettings, callRemote,
+    aiSettings, saveAiSettings, callRemote, minutesForm,
     isRemoteOn: () => { const s = aiSettings(); return !!(s.endpoint && s.key); }
   };
 })();

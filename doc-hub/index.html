@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261214a">
+<link rel="stylesheet" href="css/styles.css?v=20261214c">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true">
@@ -244,8 +244,11 @@
           <span class="st-item" id="statusChars">단어 수 : 0</span>
           <span class="spacer"></span>
           <span class="st-item" id="statusDocInfo"></span>
+          <button class="st-btn with-label" id="btnFitWidth" title="A4 용지를 화면 폭에 딱 맞춤" aria-pressed="true">
+            <svg class="ic"><use href="#i-expand"/></svg><span>화면 맞춤</span>
+          </button>
           <button class="st-btn" id="btnZoomOut" aria-label="축소"><svg class="ic"><use href="#i-zoom-out"/></svg></button>
-          <input type="range" id="zoomSlider" class="zoom-slider" min="50" max="150" step="5" value="100" aria-label="확대 비율">
+          <input type="range" id="zoomSlider" class="zoom-slider" min="30" max="150" step="1" value="100" aria-label="확대 비율">
           <button class="st-btn" id="btnZoomIn" aria-label="확대"><svg class="ic"><use href="#i-zoom-in"/></svg></button>
           <span class="zoom-val" id="statusZoom">100%</span>
           <button class="st-btn" id="btnFullscreen" aria-label="전체화면"><svg class="ic"><use href="#i-expand"/></svg></button>
@@ -336,13 +339,13 @@
 <input type="file" id="docFileInput" hidden accept=".hwpx,.hwp,.docx,.txt,.md,.markdown,.html,.htm,.csv,.pdf,application/pdf,text/plain">
 
 <script src="vendor/supabase-js.min.js"></script>
-<script src="js/config.js?v=20261214a"></script>
-<script src="js/util.js?v=20261214a"></script>
-<script src="js/store.js?v=20261214a"></script>
-<script src="js/ai.js?v=20261214a"></script>
-<script src="js/editor.js?v=20261214a"></script>
-<script src="js/importer.js?v=20261214a"></script>
-<script src="js/admin.js?v=20261214a"></script>
-<script src="js/app.js?v=20261214a"></script>
+<script src="js/config.js?v=20261214c"></script>
+<script src="js/util.js?v=20261214c"></script>
+<script src="js/store.js?v=20261214c"></script>
+<script src="js/ai.js?v=20261214c"></script>
+<script src="js/editor.js?v=20261214c"></script>
+<script src="js/importer.js?v=20261214c"></script>
+<script src="js/admin.js?v=20261214c"></script>
+<script src="js/app.js?v=20261214c"></script>
 </body>
 </html>

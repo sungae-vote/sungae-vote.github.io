@@ -620,7 +620,7 @@ a { color: var(--blue); }
 }
 
 .editor-stage { flex: 1; overflow: auto; padding: 22px 16px 46px; background: var(--bg); }
-.page-wrap { width: 100%; display: flex; justify-content: center; }
+.page-wrap { width: 100%; margin: 0 auto; overflow: hidden; }
 .a4-page {
   width: 210mm; min-height: 297mm; background: #fff;
   box-shadow: 0 1px 3px rgba(20, 40, 70, .10), 0 12px 34px rgba(20, 40, 70, .09);
@@ -629,7 +629,7 @@ a { color: var(--blue); }
 }
 .page-inner { min-height: calc(297mm - 40mm); outline: none; }
 .page-inner.readonly { background: transparent; }
-.doc-placeholder { margin-top: 60mm; text-align: center; color: #97A3B4; font-size: 11pt; line-height: 2; }
+.doc-placeholder { margin: 0; padding-top: 56mm; text-align: center; color: #97A3B4; font-size: 11pt; line-height: 2; }
 .doc-placeholder span { font-size: 9.5pt; color: #B4BECB; }
 .page-head, .page-foot {
   position: absolute; font-size: 8.5pt; color: #6B7684; border-bottom: 1px solid #E3E8EF; padding-bottom: 2mm;
@@ -672,17 +672,72 @@ a { color: var(--blue); }
 .page-inner img { max-width: 100%; height: auto; }
 .page-break { height: 0; border-top: 1px dashed #C9D3DF; margin: 10pt 0; }
 
+/* ---------------- 자치회의록 서식 (실제 서식 재현) ---------------- */
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt {
+  border-collapse: collapse; table-layout: fixed; width: 100%; margin: 0;
+  font-size: 9.5pt; line-height: 1.35;
+}
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt td {
+  border: 1px solid #000; padding: 2.5pt 4pt; vertical-align: middle;
+  word-break: keep-all; color: #000;
+}
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-lab {
+  background: #F5EED8; font-weight: 700; text-align: center; font-size: 9.5pt;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .c { text-align: center; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-sm { font-size: 8.5pt; padding: 2pt 1pt; white-space: nowrap; letter-spacing: -.3px; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-title {
+  text-align: center; font-size: 24pt; font-weight: 800; letter-spacing: 4pt;
+  height: 22mm; background: #fff; vertical-align: middle;
+}
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-vert { font-size: 10pt; line-height: 1.15; width: 5%; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-appr { height: 10mm; text-align: center; font-size: 8.5pt; line-height: 1.25; vertical-align: middle; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-appr-name { display: block; font-weight: 700; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-appr-date { display: block; font-size: 7.5pt; color: #333; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-appr.done { background: #FBFDF8; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-date { padding: 0; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-date > div { padding: 2.5pt 4pt; min-height: 5mm; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-date > div + div { border-top: 1px solid #000; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-people { height: 9mm; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-row { height: 9mm; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-agenda { height: 22mm; vertical-align: top; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-body { height: 62mm; vertical-align: top; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-h { font-weight: 700; margin: 4pt 0 2pt; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-body > p { margin: 0 0 4pt; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt-inner {
+  border-collapse: collapse; width: 72%; margin: 6pt auto; table-layout: fixed; font-size: 9pt;
+}
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt-inner th,
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt-inner td { border: 1px solid #000; padding: 2pt 3pt; text-align: center; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt-inner th { background: #F5EED8; font-weight: 700; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt.mnt-photo .mnt-photo-cell {
+  height: 78mm; vertical-align: middle; text-align: center; padding: 4pt;
+}
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt.mnt-photo .mnt-photo-cell img { max-height: 74mm; max-width: 100%; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt.mnt-photo .mnt-photo-hint { color: #97A3B4; font-size: 9pt; }
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt.mnt-photo .mnt-photo-cell.has-img .mnt-photo-hint { display: none; }
+
 /* ---------------- 상태 바 ---------------- */
 .statusbar {
   display: flex; align-items: center; gap: 8px;
   padding: 4px 12px; background: var(--panel); border-top: 1px solid var(--line);
   font-size: 11px; color: var(--muted); min-height: 34px;
+  overflow-x: auto; flex-wrap: nowrap;
 }
+.statusbar > *:not(.spacer) { flex: none; }
 .st-item { white-space: nowrap; }
 .st-sep { width: 1px; height: 13px; background: var(--line); }
 .st-btn { border: none; background: transparent; color: var(--muted); padding: 3px 5px; border-radius: 4px; display: inline-grid; place-items: center; }
 .st-btn:hover { background: var(--gray-100); color: var(--navy); }
 .st-btn .ic { width: 14px; height: 14px; }
+.st-btn.with-label {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px 3px 7px;
+  font-size: 11px; color: var(--navy); background: #fff; white-space: nowrap;
+}
+.st-btn.with-label.active { background: var(--blue-soft); border-color: #CFE0FF; color: var(--blue-2); font-weight: 700; }
+.st-btn.with-label.active .ic { color: var(--blue); }
 .zoom-slider { width: 108px; accent-color: var(--blue); }
 .zoom-val { min-width: 40px; text-align: right; color: var(--navy); font-weight: 700; }
 
@@ -1144,9 +1199,8 @@ body.printing { overflow: visible; }
   .appr-actions { margin-left: 0; flex: none; }
   .appr-actions .btn { padding: 4px 7px; font-size: 11px; }
   .editor-stage { padding: 8px 6px 20px; }
-  .a4-page { width: 100% !important; min-height: 0; padding: 14px !important; box-shadow: 0 1px 3px rgba(20,40,70,.10); transform: none !important; }
-  .page-inner { min-height: 0 !important; }
-  #pageWrap { height: auto !important; }
+  /* 모바일에서도 A4 한 장 비율 그대로 화면 폭에 맞춤 */
+  .a4-page { box-shadow: 0 2px 10px rgba(20,40,70,.16); }
   .page-head, .page-foot { display: none !important; }
   .a4-page.font-size, .page-inner { }
   .statusbar { padding: 3px 8px; gap: 6px; }

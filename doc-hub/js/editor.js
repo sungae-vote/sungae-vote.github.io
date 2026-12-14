@@ -44,6 +44,7 @@
     doc: null,
     page: JSON.parse(JSON.stringify(DEFAULT_PAGE)),
     zoom: 1,
+    fit: true,
     ready: false,
     dirty: false,
     gridType: null
@@ -61,6 +62,11 @@
     body.addEventListener("keyup", E.emitChange);
     body.addEventListener("mouseup", E.emitChange);
     body.addEventListener("click", (e) => {
+      const photo = e.target.closest && e.target.closest(".mnt-photo-cell");
+      if (photo && !photo.querySelector("img") && window.App && App.onPhotoCellClick) {
+        App.onPhotoCellClick(photo);
+        return;
+      }
       const a = e.target.closest("a");
       if (a && a.getAttribute("href")) {
         e.preventDefault();
@@ -200,7 +206,7 @@
     foot.style.left = m.left + "mm";
     foot.style.right = m.right + "mm";
     $("#badgeStatus");
-    E.setZoom(E.zoom);
+    E.relayout();
   };
 
   E.expandTokens = (t) => {
@@ -214,20 +220,80 @@
       .replace(/\{페이지\}/g, "1");
   };
 
-  E.setZoom = (z) => {
-    E.zoom = Math.min(1.5, Math.max(0.5, z));
-    const page = $("#a4page"), wrap = $("#pageWrap");
-    page.style.transform = `scale(${E.zoom})`;
-    page.style.transformOrigin = "top center";
-    const h = page.offsetHeight * E.zoom;
-    wrap.style.height = h + "px";
+  /* A4(210mm) 실제 픽셀 폭 */
+  E.a4Width = () => {
+    if (!E._a4w) {
+      const d = document.createElement("div");
+      d.style.cssText = "position:absolute;left:-9999px;top:0;width:210mm;height:0;visibility:hidden";
+      document.body.appendChild(d);
+      E._a4w = Math.round(d.offsetWidth) || 794;
+      d.remove();
+    }
+    return E._a4w;
+  };
+
+  /* 편집 영역 폭에 A4 용지를 꼭 맞추는 배율 (넘칠 때만 축소, 1을 넘지 않음) */
+  E.fitZoom = () => {
+    const stage = $("#editorStage");
+    if (!stage || !stage.clientWidth) return E.zoom;
+    const cs = getComputedStyle(stage);
+    const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const avail = stage.clientWidth - pad;
+    if (avail <= 0) return E.zoom;
+    const z = avail / E.a4Width();
+    return Math.max(0.3, Math.min(1, Math.floor(z * 100) / 100));
+  };
+
+  E.syncZoomUI = () => {
     const zv = $("#statusZoom");
     if (zv) zv.textContent = Math.round(E.zoom * 100) + "%";
-    const sel = $("#zoomSelect");
-    if (sel) sel.value = String(Math.round(E.zoom * 100));
     const slider = $("#zoomSlider");
     if (slider) slider.value = String(Math.round(E.zoom * 100));
+    const sel = $("#zoomSelect");
+    if (sel) {
+      if (E.fit) sel.value = "fit";
+      else {
+        const v = Math.round(E.zoom * 100);
+        const nums = Array.from(sel.options || []).map((o) => Number(o.value)).filter((n) => !isNaN(n));
+        if (nums.length) {
+          const near = nums.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a), nums[0]);
+          sel.value = String(near);
+        }
+      }
+    }
+    const b = $("#btnFitWidth");
+    if (b) {
+      b.classList.toggle("active", !!E.fit);
+      b.title = E.fit ? "A4 용지를 화면 폭에 딱 맞춤 · 켜짐" : "A4 용지를 화면 폭에 딱 맞춤";
+      b.setAttribute("aria-pressed", E.fit ? "true" : "false");
+    }
   };
+
+  /* 배율 적용: A4 용지 폭(210mm)은 그대로 두고 화면에서만 비율대로 줄여 보여줌 */
+  E.setZoom = (z, opts = {}) => {
+    E.zoom = Math.min(1.5, Math.max(0.3, Number(z) || 1));
+    if (opts.fit) E.fit = true;
+    else if (opts.user) E.fit = false;
+    const page = $("#a4page"), wrap = $("#pageWrap");
+    if (!page || !wrap) return;
+    const w = E.a4Width();
+    page.style.transform = `scale(${E.zoom})`;
+    page.style.transformOrigin = "top left";
+    wrap.style.width = Math.floor(w * E.zoom) + "px";
+    wrap.style.height = Math.ceil(page.offsetHeight * E.zoom) + "px";
+    E.syncZoomUI();
+  };
+
+  E.fitToScreen = () => E.setZoom(E.fitZoom(), { fit: true });
+  E.userZoom = (z) => E.setZoom(z, { user: true });
+  /* 화면 폭이 바뀌었을 때: 맞춤 모드면 다시 맞추고, 직접 고른 배율은 그대로 */
+  E.relayout = () => {
+    const stage = $("#editorStage");
+    if (!stage || !stage.clientWidth) return;
+    if (E.fit) E.fitToScreen(); else E.setZoom(E.zoom);
+  };
+
+  E.fitToScreenNow = () => E.fitToScreen();
 
   /* ---------------- 리본 ---------------- */
   const RIBBON_TABS = ["파일", "편집", "보기", "삽입", "서식", "표", "문단", "페이지 설정"];
@@ -254,7 +320,7 @@
 
   const RIBBON_HTML = {
     "파일": () => [
-      grp(btn("새 문서", "new", "i-plus"), btn("열기", "open", "i-folder-open"), btn("저장", "save", "i-save"), btn("다른 이름으로 저장", "saveas", "i-download")),
+      grp(btn("새 문서", "new", "i-plus"), btn("열기", "open", "i-folder-open"), btn("저장", "save", "i-save"), btn("다른 이름으로 저장", "saveas", "i-download"), btn("회의록 양식", "minutesForm", "i-clipboard")),
       grp(btn("PDF 출력", "pdf", "i-pdf"), btn("인쇄", "print", "i-print"), btn("HTML 내보내기", "export", "i-upload")),
       grp(btn("복제", "duplicate", "i-copy"), btn("이동", "move", "i-move"), btn("삭제", "delete", "i-trash", { cls: "danger" })),
       grp(btn("첨부파일", "attach", "i-clip"), btn("수정 이력", "history", "i-clock"), btn("백업·복구", "backup", "i-shield"), btn("장부·표 입력", "grid", "i-table"))
@@ -266,7 +332,7 @@
       grp(btn("찾기 · 바꾸기", "find", "i-search"))
     ].join(""),
     "보기": () => [
-      grp(`<label class="rt-field"><span>확대</span><select id="zoomSelect">${[50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150].map((z) => `<option value="${z}"${z === 100 ? " selected" : ""}>${z}%</option>`).join("")}</select></label>`,
+      grp(`<label class="rt-field"><span>확대</span><select id="zoomSelect"><option value="fit">화면 맞춤</option>${[30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150].map((z) => `<option value="${z}"${z === 100 ? " selected" : ""}>${z}%</option>`).join("")}</select></label>`,
         btn("화면 폭 맞춤", "zoomfit", "i-expand")),
       grp(btn("눈금선", "toggleGuides", "i-table"), btn("인쇄 미리보기", "printpreview", "i-print")),
       grp(btn("머리말·꼬리말", "headers", "i-doc"))
@@ -342,7 +408,10 @@
     const ch = $("#colorHilite");
     if (ch) ch.addEventListener("input", () => { E.restoreSelection(); document.execCommand("hiliteColor", false, ch.value); });
     const zs = $("#zoomSelect");
-    if (zs) zs.addEventListener("change", () => E.setZoom(parseInt(zs.value, 10) / 100));
+    if (zs) zs.addEventListener("change", () => {
+      if (zs.value === "fit") E.fitToScreen();
+      else E.userZoom(parseInt(zs.value, 10) / 100);
+    });
     ["mgTop", "mgBottom", "mgLeft", "mgRight"].forEach((id) => {
       const inp = $("#" + id);
       if (!inp) return;
@@ -603,6 +672,8 @@
     host.appendChild(current);
 
     const pushPage = () => { pages.push(current); current = document.createElement("div"); current.className = "pp-body"; host.innerHTML = ""; host.appendChild(current); };
+    /* 빈 쪽(가로줄·빈 문단만 있는 쪽)에는 쪽 나눔을 만들지 않음 */
+    const pageHasContent = (el) => !!el.querySelector("img,table") || !!el.textContent.trim();
 
     // 끝에 붙은 빈 문단은 인쇄에서 제외 (불필요한 빈 쪽 방지)
     while (src.lastElementChild && /^\s*$/.test(src.lastElementChild.textContent || "") &&
@@ -613,7 +684,7 @@
     blocks.forEach((node) => {
       if (node.nodeType === 3 && !node.nodeValue.trim()) return;
       if (node.nodeType === 1 && node.classList && node.classList.contains("page-break")) {
-        pushPage();
+        if (pageHasContent(current)) pushPage();
         return;
       }
       const clone = node.cloneNode(true);

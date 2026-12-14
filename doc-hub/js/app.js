@@ -630,7 +630,8 @@
       desc: "자치회의록(1번)과 회의 결과(7번)를 함께 봅니다. 회의록 초안은 AI 도우미로 만들 수 있어요.",
       actions: [
         { label: "새 회의록", icon: "i-plus", primary: true, run: () => newDoc({ category: 1 }) },
-        { label: "회의록 AI 초안", icon: "i-sparkle", run: () => { S.categoryId = 1; openAi("draft"); } }
+        { label: "회의록 AI 초안", icon: "i-sparkle", run: () => { S.categoryId = 1; openAi("draft"); } },
+        { label: "회의 사진", icon: "i-image", run: () => openMeetingPhotoFolder() }
       ]
     },
     agenda: {
@@ -793,6 +794,22 @@
   };
 
   /* ---------------- 자료실 ---------------- */
+  const PHOTO_FOLDER_NAME = "회의 사진";
+  const meetingPhotoFolder = () => store.folders.find((f) => f.category === 1 && /회의\s*사진/.test(f.name || ""));
+  const openMeetingPhotoFolder = () => {
+    const f = meetingPhotoFolder();
+    S.categoryId = 1;
+    if (f) { S.folderId = f.id; S.expanded["c1"] = true; }
+    else { S.folderId = null; U.toast("‘회의 사진’ 폴더가 아직 없습니다. 분류 패널의 + 로 만들 수 있어요."); }
+    setView("category");
+  };
+  const isPhotoAttachment = (a) => {
+    if (/^image\//.test(a.mime || "")) return true;
+    const d = store.docIndex.find((x) => x.id === a.doc_id);
+    const f = d && store.folders.find((x) => x.id === d.folder_id);
+    return !!(f && /사진/.test(f.name || "")) || /사진|photo|image/i.test(a.name || "");
+  };
+
   const renderArchive = () => {
     $("#viewHub").innerHTML = `
       <div class="hub-head">
@@ -808,6 +825,11 @@
         </div>
       </div>
       <div class="hub-section-title">첨부 파일 <span class="count" id="arcCount">…</span></div>
+      <div class="hub-tabs" id="arcTabs">
+        <button class="hub-tab active" data-arc="all">전체</button>
+        <button class="hub-tab" data-arc="photo">회의 사진</button>
+        <button class="hub-tab" data-arc="doc">문서·기타</button>
+      </div>
       <div class="panel-card"><div class="panel-card-body" id="arcFiles"><p class="empty-hint">불러오는 중…</p></div></div>`;
     $("#arcBackup").addEventListener("click", openBackup);
     $("#arcTrash").addEventListener("click", openTrash);
@@ -816,15 +838,23 @@
     (async () => {
       let list = [];
       try { list = await store.listAllAttachments(); } catch (e) { list = []; }
-      $("#arcCount").textContent = list.length;
-      $("#arcFiles").innerHTML = list.length ? list.map((a) => `
+      const paint = (tab) => {
+        const rows = list.filter((a) => tab === "all" ? true : tab === "photo" ? isPhotoAttachment(a) : !isPhotoAttachment(a));
+        $("#arcCount").textContent = `${rows.length} / ${list.length}`;
+        $("#arcFiles").innerHTML = rows.length ? rows.map((a) => `
         <div class="attach-row">
           <span class="attach-ico">${/image/.test(a.mime) ? "🖼" : /pdf/.test(a.mime) ? "📄" : "📎"}</span>
           <span class="attach-name">${U.esc(a.name)}<em>${U.bytes(a.size_bytes)} · ${U.esc(a.uploader_name || "")} · ${U.koDate(a.created_at)}</em></span>
           <span class="attach-btns">
             <a class="mini" href="${U.attr(store.fileUrl(a.storage_path))}" target="_blank" rel="noopener" download="${U.attr(a.name)}">내려받기</a>
           </span>
-        </div>`).join("") : `<p class="empty-hint">첨부된 파일이 없습니다. 문서 편집기에서 ‘첨부’로 파일을 올릴 수 있습니다.</p>`;
+        </div>`).join("") : `<p class="empty-hint">${tab === "photo" ? "회의 사진이 아직 없습니다. 자치회의록 2쪽 사진 칸을 누르거나 문서에 사진을 첨부하면 여기에 모입니다." : "첨부된 파일이 없습니다. 문서 편집기에서 ‘첨부’로 파일을 올릴 수 있습니다."}</p>`;
+      };
+      paint("all");
+      $$("#arcTabs .hub-tab").forEach((b) => b.addEventListener("click", () => {
+        $$("#arcTabs .hub-tab").forEach((x) => x.classList.toggle("active", x === b));
+        paint(b.dataset.arc);
+      }));
     })();
   };
 
@@ -856,6 +886,7 @@
       updateAttachCount();
       renderAuthState();
       loadAiFieldsFromDoc();
+      syncMinutesSign(d);
       setSaveState("불러옴 · " + U.nowTime(), "ok");
       subscribeCurrentDoc(d.id);
       if (window.innerWidth < 900) setMobileTab("doc");
@@ -921,6 +952,10 @@
                 Editor.ensureGrid(S.doc);
                 Editor.syncGridToBody();
               }
+              await saveDoc(true);
+            } else if (category === 1 && !d.body_html) {
+              /* AI 초안을 쓰지 않아도 자치회의록은 실제 서식에서 시작 */
+              Editor.setHTML(AI.minutesForm(buildAiCtx(), { fill: false }));
               await saveDoc(true);
             }
             renderTree();
@@ -1148,6 +1183,7 @@
     setStatusBadge(d.status);
     renderDocMeta();
     renderApproval();
+    syncMinutesSign(d);
     await store.loadDocIndex();
     renderTree();
     renderRecent();
@@ -2237,7 +2273,7 @@
       case "selectall": document.execCommand("selectAll"); break;
       case "clearformat": document.execCommand("removeFormat"); break;
       case "find": Editor.openFindReplace(); break;
-      case "zoomfit": Editor.setZoom(1); break;
+      case "zoomfit": Editor.fitToScreen(); break;
       case "toggleGuides": document.body.classList.toggle("show-guides"); break;
       case "headers": openHeaderFooter(); break;
       case "insertTable": openTableModal(); break;
@@ -2247,6 +2283,7 @@
       case "pagebreak": Editor.insertHTML('<div class="page-break"></div><p><br></p>'); break;
       case "insertDate": Editor.insertHTML(U.today()); break;
       case "insertSign": insertApprovalTable(); break;
+      case "minutesForm": applyMinutesForm(); break;
       case "insertSignBox": Editor.insertHTML(`<p class="doc-sign">${U.today()}<br>작 성 자 : __________________(인)<br>확 인 : __________________(인)</p>`); break;
       case "rowAbove": case "rowBelow": case "rowDelete": case "colLeft": case "colRight": case "colDelete": case "tableDelete": case "cellFill":
         Editor.tableOp(act); break;
@@ -2341,6 +2378,62 @@
     input.click();
   };
 
+  /* 자치회의록 양식(실제 서식) — 지금 문서를 양식으로 */
+  const applyMinutesForm = async () => {
+    if (!canEditCurrent()) { U.toast("편집 권한이 없습니다."); return; }
+    const empty = !U.htmlToText(Editor.getHTML()).replace(/\s/g, "");
+    if (!empty && !(await U.confirm("지금 본문을 자치회의록 양식으로 바꿀까요?\n적힌 내용은 사라집니다.", "회의록 양식"))) return;
+    Editor.setHTML(AI.minutesForm(buildAiCtx(), { fill: false }));
+    await saveDoc(true);
+    U.toast("자치회의록 양식을 넣었습니다.");
+  };
+
+  /* 회의록 2쪽 사진 칸: 클릭 → 사진 올리기 */
+  App.onPhotoCellClick = (cell) => {
+    if (!canEditCurrent()) { U.toast("편집 권한이 없습니다."); return; }
+    const input = $("#imageInput");
+    input.value = "";
+    input.onchange = async () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      try {
+        U.toast("사진을 올리는 중…");
+        const { url } = await store.uploadFile(f, "images");
+        cell.innerHTML = `<img src="${U.attr(url)}">`;
+        cell.classList.add("has-img");
+        document.dispatchEvent(new CustomEvent("editor:change"));
+        U.toast("사진을 넣었습니다.");
+      } catch (e) { U.toast("사진 업로드 실패: " + e.message, "error"); }
+    };
+    input.click();
+  };
+
+  /* 결재 승인 결과를 회의록 상단 결재 표에 반영 */
+  const syncMinutesSign = async (d) => {
+    if (!d) return;
+    const cells = $$("#docBody .mnt-appr");
+    if (!cells.length) return;
+    let rows = [];
+    try { rows = await store.listApprovals(d.id); } catch (e) { return; }
+    const done = d.status === "approved" ? 5 : (d.approval_step || 0);
+    cells.forEach((cell) => {
+      const step = Number(cell.dataset.appr);
+      const name = (window.HUB_APPROVAL_STEPS.find((s) => s.step === step) || {}).name || "";
+      const rec = rows.filter((r) => r.action === "approve" && (r.step_name === name || Number(r.step) === step)).pop();
+      const nameEl = cell.querySelector(".mnt-appr-name");
+      const dateEl = cell.querySelector(".mnt-appr-date");
+      if (rec && step <= done && nameEl) {
+        nameEl.textContent = rec.actor_name || "승인";
+        if (dateEl) dateEl.textContent = U.koDate(rec.created_at) || "";
+        cell.classList.add("done");
+      } else {
+        if (nameEl) nameEl.textContent = "";
+        if (dateEl) dateEl.textContent = "";
+        cell.classList.remove("done");
+      }
+    });
+  };
+
   const insertApprovalTable = () => {
     const names = window.HUB_APPROVAL_STEPS.map((s) => s.name);
     const html = `<table class="doc-table sign-table"><tbody>
@@ -2382,6 +2475,7 @@
   const setMobileTab = (tab) => {
     document.body.dataset.mtab = tab;
     $$("#mobileTabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    if (tab === "doc") setTimeout(() => { try { Editor.relayout(); } catch (e) { /* 무시 */ } }, 40);
   };
   const openSidenav = () => { $("#sidenav").classList.add("open"); $("#sidenavBackdrop").hidden = false; };
   const closeSidenav = () => { $("#sidenav").classList.remove("open"); $("#sidenavBackdrop").hidden = true; };
@@ -2393,7 +2487,7 @@
     document.body.classList.toggle("explorer-collapsed", c);
     $("#explorer").hidden = c;
     $("#btnExplorerOpen").hidden = !c;
-    try { Editor.setZoom(Editor.zoom); } catch (e) { /* 편집기 준비 전이면 무시 */ }
+    try { Editor.relayout(); } catch (e) { /* 편집기 준비 전이면 무시 */ }
   };
   const setExplorerCollapsed = (collapsed) => {
     try { localStorage.setItem(EXPLORER_KEY, collapsed ? "1" : "0"); } catch (e) { /* 무시 */ }
@@ -2522,9 +2616,10 @@
       U.toast(S.year === "all" ? "모든 연도 문서를 봅니다." : S.year + "년 문서만 봅니다.");
     });
 
-    $("#btnZoomOut").addEventListener("click", () => Editor.setZoom(Editor.zoom - 0.1));
-    $("#btnZoomIn").addEventListener("click", () => Editor.setZoom(Editor.zoom + 0.1));
-    $("#zoomSlider").addEventListener("input", (e) => Editor.setZoom(Number(e.target.value) / 100));
+    $("#btnZoomOut").addEventListener("click", () => Editor.userZoom(Editor.zoom - 0.1));
+    $("#btnZoomIn").addEventListener("click", () => Editor.userZoom(Editor.zoom + 0.1));
+    $("#zoomSlider").addEventListener("input", (e) => Editor.userZoom(Number(e.target.value) / 100));
+    $("#btnFitWidth").addEventListener("click", () => Editor.fitToScreen());
     $("#btnFullscreen").addEventListener("click", () => {
       const el = $("#viewDoc");
       if (!document.fullscreenElement) {
@@ -2541,7 +2636,7 @@
       if (e.key === "Escape") { closeAi(); closeSidenav(); }
     });
     window.addEventListener("resize", U.debounce(() => {
-      Editor.setZoom(Editor.zoom);
+      Editor.relayout();
       if (window.innerWidth >= 900) closeSidenav();
       applyExplorer(explorerPref());
     }, 200));
