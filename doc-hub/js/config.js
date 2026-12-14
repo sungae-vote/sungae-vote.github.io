@@ -82,19 +82,3 @@ window.HUB_ROLES = {
   guest: { label: "게스트", order: 6 }
 };
 
-/* 결재선 */
-window.HUB_APPROVAL_STEPS = [
-  { step: 1, name: "담당" },
-  { step: 2, name: "자치회장" },
-  { step: 3, name: "과장" },
-  { step: 4, name: "국장" },
-  { step: 5, name: "원장" }
-];
-
-window.HUB_STATUS = {
-  draft: { label: "작성 중", cls: "st-draft" },
-  requested: { label: "결재 요청", cls: "st-requested" },
-  reviewing: { label: "검토 중", cls: "st-reviewing" },
-  approved: { label: "승인 완료", cls: "st-approved" },
-  rejected: { label: "반려", cls: "st-rejected" }
-};

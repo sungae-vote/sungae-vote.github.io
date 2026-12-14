@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>2027 성애원 아동자치회 · 통합 문서관리 시스템</title>
-<meta name="description" content="성애원 아동자치회 문서 분류·작성·결재·통합관리 시스템">
+<meta name="description" content="성애원 아동자치회 문서 분류·작성·통합관리 시스템">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261214d">
+<link rel="stylesheet" href="css/styles.css?v=20261214e">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true">
@@ -55,7 +55,6 @@
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/><path d="M9.5 20v-5h5v5"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 6h16v14H4z"/><path d="M8 3v5M16 3v5M4 11h16"/></symbol>
   <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M8 4H5v17h14V4h-3"/><path d="M9 2h6v4H9z"/><path d="M8.5 12.5 10 14l3-3M8.5 18H16"/></symbol>
-  <symbol id="i-approve" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 1 9-9"/><path d="m8.5 12 2.5 2.5 3.5-4"/><path d="m17 16 1.6 1.6L22 14"/></symbol>
   <symbol id="i-ballot" viewBox="0 0 24 24"><path d="M4 10h16v11H4z"/><path d="M2 10 5 4h14l3 6"/><path d="m9 15 2 2 4-4"/></symbol>
   <symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M3 8h18v12H3z"/><path d="M9 8V5h6v3M3 13h18"/></symbol>
   <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 5h18v4H3z"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/></symbol>
@@ -194,7 +193,6 @@
           </div>
           <div class="ab-right">
             <span id="saveState" class="save-state"></span>
-            <button class="abtn primary approve" id="btnApprovalReq"><svg class="ic"><use href="#i-approve"/></svg><span>결재 요청</span></button>
           </div>
         </div>
 
@@ -202,7 +200,6 @@
           <span class="doc-tab"><svg class="ic"><use href="#i-doc"/></svg></span>
           <input id="docTitle" class="doc-title" type="text" placeholder="문서 제목을 입력하세요" autocomplete="off">
           <span id="badgePublic" class="badge badge-public" hidden>공개</span>
-          <span id="badgeStatus" class="badge">새 문서</span>
         </div>
 
         <div class="ribbon">
@@ -226,7 +223,6 @@
           <button id="btnPublishCopy" class="meta-chip chip-btn" hidden>게시용 복제</button>
           <button id="btnImportLocal" class="meta-chip chip-btn" title="내 기기 파일 불러오기"><svg class="ic"><use href="#i-upload"/></svg>파일 불러오기</button>
         </div>
-        <div class="approval-line" id="approvalLine"></div>
 
         <div class="editor-stage" id="editorStage">
           <div class="page-wrap" id="pageWrap">
@@ -339,13 +335,13 @@
 <input type="file" id="docFileInput" hidden accept=".hwpx,.hwp,.docx,.txt,.md,.markdown,.html,.htm,.csv,.pdf,application/pdf,text/plain">
 
 <script src="vendor/supabase-js.min.js"></script>
-<script src="js/config.js?v=20261214d"></script>
-<script src="js/util.js?v=20261214d"></script>
-<script src="js/store.js?v=20261214d"></script>
-<script src="js/ai.js?v=20261214d"></script>
-<script src="js/editor.js?v=20261214d"></script>
-<script src="js/importer.js?v=20261214d"></script>
-<script src="js/admin.js?v=20261214d"></script>
-<script src="js/app.js?v=20261214d"></script>
+<script src="js/config.js?v=20261214e"></script>
+<script src="js/util.js?v=20261214e"></script>
+<script src="js/store.js?v=20261214e"></script>
+<script src="js/ai.js?v=20261214e"></script>
+<script src="js/editor.js?v=20261214e"></script>
+<script src="js/importer.js?v=20261214e"></script>
+<script src="js/admin.js?v=20261214e"></script>
+<script src="js/app.js?v=20261214e"></script>
 </body>
 </html>

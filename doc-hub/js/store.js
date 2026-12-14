@@ -253,32 +253,6 @@
     return data;
   };
 
-  /* ---------------- 결재 ---------------- */
-  S.listApprovals = async (docId) => {
-    const { data, error } = await sb.from("hub_approvals").select("*")
-      .eq("doc_id", docId).order("created_at", { ascending: true });
-    if (error) throw error;
-    return data || [];
-  };
-
-  S.submitApproval = async (docId) => {
-    const { data, error } = await sb.rpc("hub_submit_approval", { p_doc_id: docId });
-    if (error) throw error;
-    return data;
-  };
-
-  S.decide = async (docId, approve, opinion) => {
-    const { data, error } = await sb.rpc("hub_decide", { p_doc_id: docId, p_approve: approve, p_opinion: opinion || "" });
-    if (error) throw error;
-    return data;
-  };
-
-  S.resetApproval = async (docId) => {
-    const { data, error } = await sb.rpc("hub_reset_approval", { p_doc_id: docId });
-    if (error) throw error;
-    return data;
-  };
-
   /* ---------------- 첨부 ---------------- */
   S.listAllAttachments = async () => {
     const { data, error } = await sb.from("hub_attachments").select("*")

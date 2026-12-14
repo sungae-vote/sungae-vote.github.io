@@ -210,11 +210,6 @@ a { color: var(--blue); }
   background: #7FB3F5; border-radius: 0 3px 3px 0;
 }
 .side-item.active .ic { color: #fff; }
-.side-badge {
-  position: absolute; top: 5px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px;
-  border-radius: 999px; background: #F5B301; color: #1B2C44; font-size: 10px; font-weight: 800;
-  display: grid; place-items: center; line-height: 1;
-}
 .sidenav-foot {
   border-top: 1px solid rgba(255,255,255,.16);
   padding: 12px 4px 14px; text-align: center;
@@ -492,7 +487,6 @@ a { color: var(--blue); }
 .abtn.pdf { color: var(--danger); }
 .abtn.pdf .ic { color: var(--danger); }
 .abtn.pdf:hover { background: #FDF3F2; }
-.abtn.approve { padding: 8px 16px; }
 .ab-sep { width: 1px; height: 20px; background: var(--line); margin: 0 3px; }
 .save-state { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .save-state.busy { color: var(--warn); }
@@ -574,7 +568,7 @@ a { color: var(--blue); }
 }
 .rt-color .rt-color-bar { width: 22px; height: 3px; border-radius: 2px; }
 
-/* ---------------- 문서 메타 · 결재선 ---------------- */
+/* ---------------- 문서 메타 ---------------- */
 .docmeta {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   padding: 6px 14px; background: var(--panel); border-bottom: 1px solid var(--line);
@@ -591,28 +585,6 @@ a { color: var(--blue); }
 .meta-dates { font-size: 10.5px; color: var(--muted); }
 .switch { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted); white-space: nowrap; flex: 0 0 auto; }
 .switch input { accent-color: var(--blue); }
-
-.approval-line {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 6px 14px; background: var(--gray-50); border-bottom: 1px solid var(--line);
-}
-.appr-line { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
-.appr-step {
-  display: inline-flex; flex-direction: column; align-items: center;
-  min-width: 54px; padding: 3px 6px; border: 1px dashed var(--line-2);
-  border-radius: 6px; background: #fff; line-height: 1.15;
-  flex: 0 0 auto; white-space: nowrap;
-}
-.appr-step b { font-size: 10.5px; color: var(--muted); font-weight: 600; }
-.appr-step i { font-size: 9.5px; font-style: normal; color: #9AA4B2; }
-.appr-step.done { border: 1px solid #CBEBD8; background: #F3FBF6; }
-.appr-step.done b, .appr-step.done i { color: var(--ok); }
-.appr-step.current { border: 1px solid var(--blue); background: var(--blue-soft); }
-.appr-step.current b, .appr-step.current i { color: var(--blue); }
-.appr-step.rejected { border-color: #F5CFC9; background: #FDECEA; }
-.appr-step.rejected b, .appr-step.rejected i { color: var(--danger); }
-.appr-arrow { color: #C2CBD6; font-size: 10px; }
-.appr-actions { display: flex; gap: 4px; margin-left: auto; }
 
 .readonly-banner {
   padding: 6px 14px; background: #FFF8E6; border-bottom: 1px solid #F3E3BE;
@@ -693,10 +665,7 @@ a { color: var(--blue); }
 }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-vert { font-size: 10pt; line-height: 1.15; width: 5%; }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-appr { height: 10mm; text-align: center; font-size: 8.5pt; line-height: 1.25; vertical-align: middle; }
-:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-appr-name { display: block; font-weight: 700; }
-:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-appr-date { display: block; font-size: 7.5pt; color: #333; }
-:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-appr.done { background: #FBFDF8; }
-:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-date { padding: 0; }
+:is(.page-inner, .print-page, .doc-body-measure) :is(.page-inner, .print-page, .doc-body-measure) :is(.page-inner, .print-page, .doc-body-measure) :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-date { padding: 0; }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-date > div { padding: 2.5pt 4pt; min-height: 5mm; }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-date > div + div { border-top: 1px solid #000; }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-people { height: 9mm; }
@@ -1174,7 +1143,7 @@ body.printing { overflow: visible; }
   .ab-left, .ab-right { flex-wrap: nowrap; }
   .abtn { padding: 6px 9px; font-size: 11.5px; }
   .abtn span { display: none; }
-  .abtn.primary span, .abtn.approve span { display: inline; }
+  .abtn.primary span { display: inline; }
   .abtn .ic { width: 16px; height: 16px; }
   .ab-right { margin-left: auto; }
   .save-state { display: none; }
@@ -1193,11 +1162,6 @@ body.printing { overflow: visible; }
   .rt-field select { min-width: 72px; }
   .docmeta { gap: 4px; padding: 5px 8px; overflow-x: auto; flex-wrap: nowrap; }
   .meta-dates { display: none; }
-  .approval-line { padding: 4px 8px; overflow-x: auto; flex-wrap: nowrap; }
-  .appr-line { flex-wrap: nowrap; }
-  .appr-step { min-width: 46px; padding: 2px 4px; }
-  .appr-actions { margin-left: 0; flex: none; }
-  .appr-actions .btn { padding: 4px 7px; font-size: 11px; }
   .editor-stage { padding: 8px 6px 20px; }
   /* 모바일에서도 A4 한 장 비율 그대로 화면 폭에 맞춤 */
   .a4-page { box-shadow: 0 2px 10px rgba(20,40,70,.16); }

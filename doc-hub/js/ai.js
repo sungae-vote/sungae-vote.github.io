@@ -147,7 +147,7 @@
       ${MNT_SIGN.map((n) => `<td class="mnt-lab c" colspan="2">${n}</td>`).join("")}
     </tr>
     <tr>
-      ${MNT_SIGN.map((n, i) => `<td class="mnt-appr" colspan="2" data-appr="${i + 1}"><span class="mnt-appr-name"></span><span class="mnt-appr-date"></span></td>`).join("")}
+      ${MNT_SIGN.map(() => `<td class="mnt-appr" colspan="2">&nbsp;</td>`).join("")}
     </tr>
     <tr>
       <td class="mnt-lab c" colspan="3">\uc77c &nbsp; \uc2dc</td>

@@ -340,7 +340,7 @@
     "삽입": () => [
       grp(btn("표", "insertTable", "i-table"), btn("그림", "insertImage", "i-image"), btn("링크", "link", "i-link")),
       grp(btn("가로줄", "hr", "i-more"), btn("페이지 나눔", "pagebreak", "i-doc"), btn("오늘 날짜", "insertDate", "i-calendar")),
-      grp(btn("결재선 표", "insertSign", "i-approve"), btn("서명란", "insertSignBox", "i-badge"))
+      grp(btn("서명란", "insertSignBox", "i-badge"))
     ].join(""),
     "서식": () => [
       grp(`<label class="rt-field"><span>글꼴</span><select id="fontSelect">${FONTS.map((f) => `<option value="${f}">${f}</option>`).join("")}</select></label>`,
