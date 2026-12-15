@@ -5,7 +5,9 @@
   const MM = 3.7795275591; // 1mm in px @96dpi
 
   const DEFAULT_PAGE = {
-    margins: { top: 20, right: 20, bottom: 20, left: 20 },
+    v: 2,
+    /* 한글 편집용지 기준: 위 15 · 아래 15 · 왼쪽 20 · 오른쪽 20 · 머리말 10 · 꼬리말 10 · 제본 0 (mm) */
+    margins: { top: 15, right: 20, bottom: 15, left: 20, header: 10, footer: 10, gutter: 0 },
     header: "", footer: "", showPageNum: true,
     fontFamily: "맑은 고딕", fontSize: 11, lineHeight: 1.7
   };
@@ -142,8 +144,16 @@
   E.setDoc = (doc) => {
     E.init();
     E.doc = doc;
-    E.page = Object.assign(JSON.parse(JSON.stringify(DEFAULT_PAGE)), (doc && doc.meta && doc.meta.page) || {});
-    E.page.margins = Object.assign({}, DEFAULT_PAGE.margins, (doc && doc.meta && doc.meta.page && doc.meta.page.margins) || {});
+    const stored = (doc && doc.meta && doc.meta.page) || {};
+    const storedM = stored.margins || {};
+    /* 예전 기본값(사방 20mm)이 문서에 글어 있으면 새 기본값(위·아래 15, 좌·우 20)으로 옮긴다 */
+    const legacyDefault = Object.keys(storedM).length > 0 &&
+      !("header" in storedM) &&
+      Number(storedM.top) === 20 && Number(storedM.bottom) === 20 &&
+      Number(storedM.left) === 20 && Number(storedM.right) === 20;
+    E.page = Object.assign(JSON.parse(JSON.stringify(DEFAULT_PAGE)), stored);
+    E.page.margins = Object.assign({}, DEFAULT_PAGE.margins, legacyDefault ? {} : storedM);
+    E.page.v = DEFAULT_PAGE.v;
     const body = E.body();
     body.innerHTML = (doc && doc.body_html) || "";
     if (!body.innerHTML.trim()) body.innerHTML = "<p><br></p>";
@@ -187,9 +197,10 @@
   E.applyPage = () => {
     const page = $("#a4page");
     const m = E.page.margins;
+    const g = Number(m.gutter) || 0;
     page.style.paddingTop = m.top + "mm";
     page.style.paddingBottom = m.bottom + "mm";
-    page.style.paddingLeft = m.left + "mm";
+    page.style.paddingLeft = (Number(m.left) + g) + "mm";
     page.style.paddingRight = m.right + "mm";
     page.style.fontFamily = `"${E.page.fontFamily}", "Malgun Gothic", sans-serif`;
     page.style.fontSize = E.page.fontSize + "pt";
@@ -199,11 +210,12 @@
     foot.textContent = E.expandTokens(E.page.footer || "");
     head.style.display = E.page.header ? "block" : "none";
     foot.style.display = (E.page.footer || E.page.showPageNum) ? "block" : "none";
-    head.style.top = Math.max(4, m.top * 0.36) + "mm";
-    head.style.left = m.left + "mm";
+    /* 머리말·꼬리말은 종이 가장자리에서 잰다 (머리말 10mm · 꼬리말 10mm) */
+    head.style.top = (Number(m.header) || 0) + "mm";
+    head.style.left = (Number(m.left) + g) + "mm";
     head.style.right = m.right + "mm";
-    foot.style.bottom = Math.max(4, m.bottom * 0.36) + "mm";
-    foot.style.left = m.left + "mm";
+    foot.style.bottom = (Number(m.footer) || 0) + "mm";
+    foot.style.left = (Number(m.left) + g) + "mm";
     foot.style.right = m.right + "mm";
     $("#badgeStatus");
     E.relayout();
@@ -364,10 +376,13 @@
       grp(btn("문단 간격", "paraSpacing", "i-linespace"), btn("첫 줄 들여쓰기", "firstIndent", "i-align-left"))
     ].join(""),
     "페이지 설정": () => [
-      grp(`<label class="rt-field"><span>위 여백</span><input class="rt-num" type="number" id="mgTop" min="5" max="60" value="${E.page.margins.top}"></label>`,
-        `<label class="rt-field"><span>아래 여백</span><input class="rt-num" type="number" id="mgBottom" min="5" max="60" value="${E.page.margins.bottom}"></label>`,
-        `<label class="rt-field"><span>왼쪽 여백</span><input class="rt-num" type="number" id="mgLeft" min="5" max="60" value="${E.page.margins.left}"></label>`,
-        `<label class="rt-field"><span>오른쪽 여백</span><input class="rt-num" type="number" id="mgRight" min="5" max="60" value="${E.page.margins.right}"></label>`),
+      grp(`<label class="rt-field"><span>위 여백</span><input class="rt-num" type="number" id="mgTop" min="0" max="60" step="0.5" value="${E.page.margins.top}"></label>`,
+        `<label class="rt-field"><span>아래 여백</span><input class="rt-num" type="number" id="mgBottom" min="0" max="60" step="0.5" value="${E.page.margins.bottom}"></label>`,
+        `<label class="rt-field"><span>왼쪽 여백</span><input class="rt-num" type="number" id="mgLeft" min="0" max="60" step="0.5" value="${E.page.margins.left}"></label>`,
+        `<label class="rt-field"><span>오른쪽 여백</span><input class="rt-num" type="number" id="mgRight" min="0" max="60" step="0.5" value="${E.page.margins.right}"></label>`),
+      grp(`<label class="rt-field"><span>머리말</span><input class="rt-num" type="number" id="mgHeader" min="0" max="40" step="0.5" value="${E.page.margins.header}"></label>`,
+        `<label class="rt-field"><span>꼬리말</span><input class="rt-num" type="number" id="mgFooter" min="0" max="40" step="0.5" value="${E.page.margins.footer}"></label>`,
+        `<label class="rt-field"><span>제본</span><input class="rt-num" type="number" id="mgGutter" min="0" max="30" step="0.5" value="${E.page.margins.gutter}"></label>`),
       grp(btn("머리말·꼬리말", "headers", "i-doc"), btn("페이지 번호", "togglePageNum", "i-number")),
       grp(btn("A4 기본값", "resetPage", "i-refresh"), btn("인쇄 미리보기", "printpreview", "i-print"))
     ].join("")
@@ -412,12 +427,16 @@
       if (zs.value === "fit") E.fitToScreen();
       else E.userZoom(parseInt(zs.value, 10) / 100);
     });
-    ["mgTop", "mgBottom", "mgLeft", "mgRight"].forEach((id) => {
+    ["mgTop", "mgBottom", "mgLeft", "mgRight", "mgHeader", "mgFooter", "mgGutter"].forEach((id) => {
       const inp = $("#" + id);
       if (!inp) return;
       inp.addEventListener("change", () => {
-        const key = { mgTop: "top", mgBottom: "bottom", mgLeft: "left", mgRight: "right" }[id];
-        E.page.margins[key] = Math.min(60, Math.max(5, Number(inp.value) || 20));
+        const key = {
+          mgTop: "top", mgBottom: "bottom", mgLeft: "left", mgRight: "right",
+          mgHeader: "header", mgFooter: "footer", mgGutter: "gutter"
+        }[id];
+        const max = (key === "header" || key === "footer") ? 40 : (key === "gutter" ? 30 : 60);
+        E.page.margins[key] = Math.min(max, Math.max(0, Number(inp.value) || 0));
         E.applyPage();
         document.dispatchEvent(new CustomEvent("editor:change"));
       });
@@ -654,7 +673,8 @@
   /* ---------------- 인쇄 · PDF ---------------- */
   E.paginate = (bodyHTML) => {
     const m = E.page.margins;
-    const contentW = (210 - m.left - m.right) * MM;
+    const gut = Number(m.gutter) || 0;
+    const contentW = (210 - m.left - gut - m.right) * MM;
     const contentH = (297 - m.top - m.bottom) * MM;
 
     const meas = document.createElement("div");
@@ -758,10 +778,10 @@
       const headText = E.expandTokens(E.page.header || "").replace(/\{페이지\}/g, String(i + 1));
       const footText = E.expandTokens(E.page.footer || "").replace(/\{페이지\}/g, String(i + 1));
       const pageNum = E.page.showPageNum ? `<span class="pp-num">${i + 1} / ${total}</span>` : "";
-      return `<div class="print-page" style="padding-top:${m.top}mm;padding-bottom:${m.bottom}mm;padding-left:${m.left}mm;padding-right:${m.right}mm;">
-        ${E.page.header ? `<div class="pp-head" style="top:${Math.max(4, m.top * 0.36)}mm;left:${m.left}mm;right:${m.right}mm;">${U.esc(headText)}</div>` : ""}
+      return `<div class="print-page" style="padding-top:${m.top}mm;padding-bottom:${m.bottom}mm;padding-left:${(Number(m.left) + gut)}mm;padding-right:${m.right}mm;">
+        ${E.page.header ? `<div class="pp-head" style="top:${Number(m.header) || 0}mm;left:${(Number(m.left) + gut)}mm;right:${m.right}mm;">${U.esc(headText)}</div>` : ""}
         <div class="pp-body-wrap">${pg.innerHTML}</div>
-        ${(E.page.footer || E.page.showPageNum) ? `<div class="pp-foot" style="bottom:${Math.max(4, m.bottom * 0.36)}mm;left:${m.left}mm;right:${m.right}mm;">${U.esc(footText)}${pageNum}</div>` : ""}
+        ${(E.page.footer || E.page.showPageNum) ? `<div class="pp-foot" style="bottom:${Number(m.footer) || 0}mm;left:${(Number(m.left) + gut)}mm;right:${m.right}mm;">${U.esc(footText)}${pageNum}</div>` : ""}
       </div>`;
     }).join("");
   };
@@ -787,7 +807,7 @@
     const html = E.paginate(E.getHTML());
     const box = U.el("div", { class: "print-preview" });
     box.innerHTML = `<div class="pp-stack">${html}</div>`;
-    const info = U.el("p", { class: "pp-info", text: `A4 ${($$(html, "print-page")).length}쪽 · 여백 상${E.page.margins.top} 하${E.page.margins.bottom} 좌${E.page.margins.left} 우${E.page.margins.right}mm` });
+    const info = U.el("p", { class: "pp-info", text: `A4 ${($$(html, "print-page")).length}쪽 · 여백 상${E.page.margins.top} 하${E.page.margins.bottom} 좌${E.page.margins.left} 우${E.page.margins.right}mm · 머리말 ${E.page.margins.header} 꼬리말 ${E.page.margins.footer} 제본 ${E.page.margins.gutter}mm` });
     const wrap = U.el("div", {}, [info, box]);
     U.modal({
       title: "인쇄 미리보기",
@@ -836,7 +856,7 @@
     const doc = E.doc || {};
     const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
 <title>${U.esc(doc.title || "문서")}</title>
-<style>body{font-family:"${E.page.fontFamily}",sans-serif;font-size:${E.page.fontSize}pt;line-height:${E.page.lineHeight};margin:${E.page.margins.top}mm ${E.page.margins.right}mm ${E.page.margins.bottom}mm ${E.page.margins.left}mm}
+<style>body{font-family:"${E.page.fontFamily}",sans-serif;font-size:${E.page.fontSize}pt;line-height:${E.page.lineHeight};margin:${E.page.margins.top}mm ${E.page.margins.right}mm ${E.page.margins.bottom}mm ${(Number(E.page.margins.left) + (Number(E.page.margins.gutter) || 0))}mm}
 table.doc-table{border-collapse:collapse;width:100%;margin:8px 0}table.doc-table th,table.doc-table td{border:1px solid #444;padding:5px 7px;font-size:0.95em}
 h1.doc-h1{text-align:center;font-size:1.6em;margin:0 0 14px}h2.doc-h2{font-size:1.15em;margin:16px 0 6px}
 .doc-sign{margin-top:28px;line-height:2}</style></head><body>${E.getHTML()}</body></html>`;

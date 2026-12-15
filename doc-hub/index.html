@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261214f">
+<link rel="stylesheet" href="css/styles.css?v=20261215a">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true">
@@ -90,13 +90,11 @@
   <header class="topbar">
     <button class="hamburger" id="btnBurger" aria-label="메뉴 열기"><svg class="ic"><use href="#i-menu"/></svg></button>
     <button class="brand" id="btnBrand" title="홈으로">
-      <span class="brand-mark"><svg viewBox="0 0 24 24" class="heart"><path d="M12 21 4.4 13.3a4.9 4.9 0 0 1 6.9-6.9l.7.7.7-.7a4.9 4.9 0 0 1 6.9 6.9Z"/></svg></span>
       <span class="brand-text">
         <strong><span class="brand-year">2027</span> 성애원 아동자치회</strong>
         <span>통합 문서관리 시스템</span>
       </span>
     </button>
-    <div class="slogan" aria-hidden="true">함께 만드는 더 좋은 성애원</div>
     <div class="top-actions">
       <div class="top-quick">
         <button class="tq" id="btnHome" title="홈" aria-label="홈"><svg class="ic"><use href="#i-home"/></svg><span>홈</span></button>
@@ -338,6 +336,13 @@
 
 <div id="printRoot" aria-hidden="true"></div>
 <div id="toast" class="toast" hidden></div>
+<div class="drop-hint" id="dropHint" hidden aria-hidden="true">
+  <div class="dh-box">
+    <svg class="ic"><use href="#i-upload"/></svg>
+    <b>여기에 놓으면 바로 불러옵니다</b>
+    <span id="dropHintText">한글·워드·텍스트·PDF·이미지 파일</span>
+  </div>
+</div>
 
 <input type="file" id="fileInput" hidden multiple>
 <input type="file" id="imageInput" hidden accept="image/*">
@@ -345,13 +350,13 @@
 <input type="file" id="docFileInput" hidden accept=".hwpx,.hwp,.docx,.txt,.md,.markdown,.html,.htm,.csv,.pdf,application/pdf,text/plain">
 
 <script src="vendor/supabase-js.min.js"></script>
-<script src="js/config.js?v=20261214f"></script>
-<script src="js/util.js?v=20261214f"></script>
-<script src="js/store.js?v=20261214f"></script>
-<script src="js/ai.js?v=20261214f"></script>
-<script src="js/editor.js?v=20261214f"></script>
-<script src="js/importer.js?v=20261214f"></script>
-<script src="js/admin.js?v=20261214f"></script>
-<script src="js/app.js?v=20261214f"></script>
+<script src="js/config.js?v=20261215a"></script>
+<script src="js/util.js?v=20261215a"></script>
+<script src="js/store.js?v=20261215a"></script>
+<script src="js/ai.js?v=20261215a"></script>
+<script src="js/editor.js?v=20261215a"></script>
+<script src="js/importer.js?v=20261215a"></script>
+<script src="js/admin.js?v=20261215a"></script>
+<script src="js/app.js?v=20261215a"></script>
 </body>
 </html>

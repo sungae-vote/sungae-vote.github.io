@@ -134,6 +134,33 @@
   };
   const inYear = (d) => S.year === "all" || docYear(d) === S.year;
 
+  /* 연도 목록: 2022년부터 (올해+3, 최소 2030)년까지 + 실제 폴더·문서에 있는 연도 */
+  const yearList = () => {
+    const now = new Date().getFullYear();
+    const end = Math.max(now + 3, 2030);
+    const set = new Set();
+    for (let y = 2022; y <= end; y++) set.add(y);
+    store.folders.forEach((f) => {
+      const m = String(f.name || "").match(/(20\d{2})/);
+      if (m) set.add(Number(m[1]));
+    });
+    store.docIndex.forEach((d) => { const y = Number(docYear(d)); if (y) set.add(y); });
+    return Array.from(set).filter((y) => y >= 1990 && y <= 2100).sort((a, b) => a - b);
+  };
+  let yearFilterKey = "";
+  const renderYearFilter = () => {
+    const sel = $("#yearFilter");
+    if (!sel) return;
+    const years = yearList();
+    const key = years.join(",");
+    if (key !== yearFilterKey) {
+      yearFilterKey = key;
+      sel.innerHTML = `<option value="all">전체 연도</option>` + years.map((y) => `<option value="${y}">${y}년</option>`).join("");
+    }
+    if (S.year !== "all" && !years.includes(Number(S.year))) S.year = "all";
+    sel.value = S.year;
+  };
+
   const docsByCat = (cid, withYear = true) =>
     store.docIndex.filter((d) => d.category === Number(cid) && (!withYear || inYear(d)));
 
@@ -328,21 +355,49 @@
     return `${n}분기(${ranges[n] || ""})`;
   };
 
+  /* 폴더 펼침 상태 (기본: 펼쳐짐) */
+  const isFolderOpen = (id) => S.expanded["f" + id] !== false;
+  const toggleFolder = (id) => { S.expanded["f" + id] = !isFolderOpen(id); saveExpanded(); renderTree(); };
+  const openFolderChain = (id) => {
+    let cur = findFolder(id);
+    let guard = 0;
+    while (cur && guard++ < 30) {
+      S.expanded["f" + cur.id] = true;
+      S.expanded["c" + cur.category] = true;
+      cur = cur.parent_id ? findFolder(cur.parent_id) : null;
+    }
+    saveExpanded();
+  };
+  const folderChain = (id) => {
+    const out = [];
+    let cur = id ? findFolder(id) : null;
+    let guard = 0;
+    while (cur && guard++ < 30) { out.unshift(cur); cur = cur.parent_id ? findFolder(cur.parent_id) : null; }
+    return out;
+  };
+
   const folderRowHTML = (f, depth, label) => {
     const active = S.folderId === f.id;
-    return `<div class="folder-row${active ? " active" : ""}" data-folder="${f.id}" style="padding-left:${10 + depth * 14}px" role="button" tabindex="0" title="${U.esc(label || f.name)}">
-      <span class="folder-ico-wrap" style="width:14px"></span>
+    const kids = store.foldersOf(f.category, f.id);
+    const open = isFolderOpen(f.id);
+    return `<div class="folder-row${active ? " active" : ""}" data-folder="${f.id}" data-depth="${depth}" style="padding-left:${6 + depth * 11}px" role="button" tabindex="0" title="${U.esc(label || f.name)}">
+      ${kids.length
+        ? `<svg class="ic caret ${open ? "open" : ""}" data-ftog="${f.id}"><use href="#i-chevron-right"/></svg>`
+        : `<span class="caret-gap"></span>`}
       <svg class="ic folder-ico"><use href="#i-folder"/></svg>
       <span class="folder-name">${U.esc(label || f.name)}</span>
       <span class="folder-count">${countInFolder(f.category, f.id)}</span>
-      ${store.isStaff() ? `<span class="folder-tools"><button class="mini" data-fadd="${f.id}" title="하위 폴더">+</button><button class="mini" data-fren="${f.id}" title="이름 변경">✎</button><button class="mini" data-fdel="${f.id}" title="삭제">✕</button></span>` : ""}
+      ${store.isStaff() ? `<span class="folder-tools"><button class="mini" data-fadd="${f.id}" title="하위 폴더 만들기">+</button><button class="mini" data-fren="${f.id}" title="이름 변경">✎</button><button class="mini" data-fmov="${f.id}" title="폴더 이동">↔</button><button class="mini" data-fdel="${f.id}" title="삭제">✕</button></span>` : ""}
     </div>`;
   };
 
-  const realFolderTree = (f, depth) => {
-    let html = folderRowHTML(f, depth);
+  const realFolderTree = (f, depth, seen, label) => {
+    const guard = seen || new Set();
+    if (guard.has(f.id)) return "";
+    guard.add(f.id);
+    let html = folderRowHTML(f, depth, label);
     const kids = store.foldersOf(f.category, f.id);
-    if (kids.length && depth < 3) kids.forEach((k) => { html += realFolderTree(k, depth + 1); });
+    if (kids.length && isFolderOpen(f.id)) kids.forEach((k) => { html += realFolderTree(k, depth + 1, guard); });
     return html;
   };
 
@@ -363,7 +418,7 @@
           <span class="group-name">2022년 ~ 현재</span>
           <span class="folder-count">${yearOnly.reduce((n, f) => n + countInFolder(c.id, f.id), 0)}</span>
         </div>`;
-        if (isOpen(key)) yearOnly.forEach((f) => { html += folderRowHTML(f, 2); });
+        if (isOpen(key)) yearOnly.forEach((f) => { html += realFolderTree(f, 2); });
       }
       const byYear = {};
       quarters.forEach((f) => {
@@ -379,7 +434,7 @@
           <span class="group-name">${y}년</span>
           <span class="folder-count">${items.reduce((n, f) => n + countInFolder(c.id, f.id), 0)}</span>
         </div>`;
-        if (isOpen(key)) items.forEach((f) => { html += folderRowHTML(f, 2, quarterLabel(f.name.replace(/^\d{4}년\s*/, ""))); });
+        if (isOpen(key)) items.forEach((f) => { html += realFolderTree(f, 2, null, quarterLabel(f.name.replace(/^\d{4}년\s*/, ""))); });
       });
       rest.forEach((f) => { html += realFolderTree(f, 1); });
       return html;
@@ -392,8 +447,7 @@
   const renderTree = () => {
     const counts = {};
     store.docIndex.forEach((d) => { counts[d.category] = (counts[d.category] || 0) + 1; });
-    $("#categoryTree").innerHTML = CATS.map((c) => {
-      const open = isOpen("c" + c.id);
+    $("#categoryTree").innerHTML = CATS.map((c) => {      const open = isOpen("c" + c.id);
       const active = S.categoryId === c.id && !S.folderId && (S.view === "category");
       return `<div class="cat-node">
         <div class="cat-row${active ? " active" : ""}" data-cat="${c.id}" role="button" tabindex="0" title="${U.esc(c.name)}">
@@ -406,6 +460,7 @@
         <div class="cat-children">${open ? renderCatChildren(c) : ""}</div>
       </div>`;
     }).join("");
+    renderYearFilter();
   };
 
   const findFolder = (id) => store.folders.find((f) => f.id === id);
@@ -436,10 +491,14 @@
       if (tcat) { e.stopPropagation(); toggleOpen("c" + tcat.dataset.toggleCat); return; }
       const tgrp = e.target.closest("[data-toggle-group]");
       if (tgrp) { e.stopPropagation(); toggleOpen(tgrp.dataset.toggleGroup); return; }
+      const ftog = e.target.closest("[data-ftog]");
+      if (ftog) { e.stopPropagation(); toggleFolder(ftog.dataset.ftog); return; }
       const add = e.target.closest("[data-fadd]");
-      if (add) { e.stopPropagation(); addFolder(add.dataset.fadd); return; }
+      if (add) { e.stopPropagation(); openFolderDialog({ mode: "add", parentId: add.dataset.fadd }); return; }
       const ren = e.target.closest("[data-fren]");
-      if (ren) { e.stopPropagation(); renameFolder(ren.dataset.fren); return; }
+      if (ren) { e.stopPropagation(); openFolderDialog({ mode: "edit", folder: findFolder(ren.dataset.fren) }); return; }
+      const mov = e.target.closest("[data-fmov]");
+      if (mov) { e.stopPropagation(); openFolderDialog({ mode: "edit", folder: findFolder(mov.dataset.fmov), focus: "parent" }); return; }
       const del = e.target.closest("[data-fdel]");
       if (del) { e.stopPropagation(); removeFolder(del.dataset.fdel); return; }
       const row = e.target.closest("[data-folder]");
@@ -450,33 +509,107 @@
   };
 
   /* ---------------- 폴더 관리 ---------------- */
-  const addFolder = async (parentId) => {
-    if (!store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
-    const name = await U.prompt("새 폴더 이름", { title: "폴더 추가", placeholder: "예) 2027년 2분기" });
-    if (!name) return;
-    try {
-      await store.createFolder(S.categoryId, name, parentId || null);
-      renderTree();
-      U.toast("폴더를 추가했습니다.");
-    } catch (e) { U.toast("폴더 추가 실패: " + e.message, "error"); }
+  const folderOptionsHTML = (cid, { exclude = new Set(), selected = "", includeRoot = true, depthOffset = 0, rootLabel = "(최상위 분류)" } = {}) => {
+    const rows = [];
+    const seen = new Set();
+    const walk = (parentId, depth) => {
+      store.foldersOf(cid, parentId).forEach((f) => {
+        if (seen.has(f.id)) return;
+        seen.add(f.id);
+        if (!exclude.has(f.id)) {
+          const pad = "\u3000".repeat(depth + depthOffset) + (depth ? "└ " : "");
+          rows.push(`<option value="${f.id}"${selected === f.id ? " selected" : ""}>${U.esc(pad + f.name)}</option>`);
+          walk(f.id, depth + 1);
+        }
+      });
+    };
+    walk(null, 0);
+    return (includeRoot ? `<option value=""${!selected ? " selected" : ""}>${U.esc(rootLabel)}</option>` : "") + rows.join("");
   };
 
-  const renameFolder = async (id) => {
+  const openFolderDialog = ({ mode = "add", folder = null, parentId = null } = {}) => {
     if (!store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
-    const f = findFolder(id);
-    const name = await U.prompt("폴더 이름 변경", { title: "이름 변경", value: f ? f.name : "" });
-    if (!name) return;
-    try { await store.renameFolder(id, name); renderTree(); renderCurrentView(); U.toast("이름을 바꿨습니다."); }
-    catch (e) { U.toast("변경 실패: " + e.message, "error"); }
+    const isEdit = mode === "edit" && !!folder;
+    const cid = isEdit ? folder.category
+      : (parentId ? (findFolder(parentId) || {}).category || S.categoryId : S.categoryId);
+    const exclude = isEdit ? folderDescendants(folder.id) : new Set();
+    const years = yearList();
+    const body = U.el("div", { class: "form" });
+    body.innerHTML = `
+      <label class="form-label">분류</label>
+      <div class="folder-dialog-cat">${cid}. ${U.esc(cat(cid).name)}</div>
+      <label class="form-label">폴더 이름</label>
+      <input class="input" id="fdName" placeholder="예) 2027년 2분기" value="${U.attr(isEdit ? folder.name : "")}">
+      <div class="year-chips" id="fdYears" aria-label="연도 선택">
+        ${years.map((y) => `<button type="button" class="ychip" data-year="${y}">${y}년</button>`).join("")}
+      </div>
+      <label class="form-label">${isEdit ? "위치(상위 폴더)" : "상위 폴더"}</label>
+      <select class="input" id="fdParent">${folderOptionsHTML(cid, { exclude, selected: isEdit ? (folder.parent_id || "") : (parentId || "") })}</select>
+      <p class="folder-dialog-hint">${isEdit
+        ? "이름을 바꾸거나 다른 폴더 안으로 옮길 수 있습니다. 하위 폴더와 문서도 함께 따라갑니다."
+        : "상위 폴더를 고르면 그 폴더 안에 하위 폴더가 만들어집니다. 연도를 누르면 이름이 채워집니다."}</p>`;
+
+    const submit = async () => {
+      const name = body.querySelector("#fdName").value.trim();
+      if (!name) { U.toast("폴더 이름을 입력해 주세요."); return false; }
+      const parent = body.querySelector("#fdParent").value || null;
+      try {
+        if (isEdit) {
+          if (name !== folder.name) await store.renameFolder(folder.id, name);
+          if (parent !== (folder.parent_id || null)) await store.moveFolder(folder.id, parent);
+          openFolderChain(folder.id);
+          renderTree(); renderCurrentView();
+          U.toast("폴더를 저장했습니다.");
+        } else {
+          const created = await store.createFolder(cid, name, parent);
+          if (parent) openFolderChain(parent);
+          S.expanded["c" + cid] = true;
+          saveExpanded(); renderTree(); renderCurrentView();
+          U.toast(parent ? `‘${(findFolder(parent) || {}).name || "폴더"}’ 안에 하위 폴더를 만들었습니다.` : "폴더를 추가했습니다.");
+          if (created && !parent) S.expanded["f" + created.id] = true;
+        }
+        return true;
+      } catch (e) { U.toast("저장 실패: " + e.message, "error"); return false; }
+    };
+
+    const buttons = [
+      { label: "취소", value: null },
+      ...(isEdit ? [{ label: "삭제", danger: true, value: "del", onClick: () => { setTimeout(() => removeFolder(folder.id), 220); return true; } }] : []),
+      { label: isEdit ? "저장" : "만들기", primary: true, value: "ok", onClick: submit }
+    ];
+
+    U.modal({
+      title: isEdit ? "폴더 설정" : "폴더 추가",
+      body,
+      buttons,
+      onMount: () => {
+        body.querySelectorAll("#fdYears .ychip").forEach((b) => b.addEventListener("click", () => {
+          const inp = body.querySelector("#fdName");
+          const cur = inp.value.trim();
+          const q = cur.match(/(\d분기)/);
+          inp.value = `${b.dataset.year}년${q ? " " + q[1] : ""}`;
+          inp.focus();
+        }));
+        const focusEl = body.querySelector("#fdName");
+        setTimeout(() => focusEl && focusEl.focus(), 60);
+      }
+    });
   };
 
   const removeFolder = async (id) => {
     if (!store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
     const f = findFolder(id);
-    const ok = await U.confirm(`‘${f ? f.name : "폴더"}’ 폴더를 삭제할까요?\n폴더 안의 문서는 삭제되지 않고 ‘전체 문서’로 남습니다.`, "삭제");
+    const kids = f ? store.foldersOf(f.category, f.id) : [];
+    const ok = await U.confirm(`‘${f ? f.name : "폴더"}’ 폴더를 삭제할까요?`
+      + (kids.length ? `\n하위 폴더 ${kids.length}개도 함께 삭제됩니다.` : "")
+      + "\n폴더 안의 문서는 삭제되지 않고 ‘전체 문서’로 남습니다.", "삭제");
     if (!ok) return;
-    try { await store.deleteFolder(id); renderTree(); renderCurrentView(); U.toast("폴더를 삭제했습니다."); }
-    catch (e) { U.toast("삭제 실패: " + e.message, "error"); }
+    const ids = folderDescendants(id);
+    try {
+      await store.deleteFolder(id);
+      if (S.folderId && ids.has(S.folderId)) S.folderId = null;
+      renderTree(); renderCurrentView(); U.toast("폴더를 삭제했습니다.");
+    } catch (e) { U.toast("삭제 실패: " + e.message, "error"); }
   };
 
   /* ---------------- 최근 문서 ---------------- */
@@ -595,7 +728,6 @@
             <button class="btn" data-ha="backup"><svg class="ic"><use href="#i-shield"/></svg>백업</button>
           </div>
         </div>
-        <div class="hero-quote">함께 만드는 더 좋은 성애원</div>
       </div>
 
       <div class="stat-grid">
@@ -670,13 +802,15 @@
     const c = cat(S.categoryId);
     const rows = docsInView();
     const folder = S.folderId ? findFolder(S.folderId) : null;
-    const rootFolders = store.foldersOf(c.id, null);
+    const chain = folder ? folderChain(folder.id) : [];
+    const tabFolders = folder ? store.foldersOf(c.id, folder.id) : store.foldersOf(c.id, null);
+    const pathText = chain.length ? chain.map((f) => U.esc(f.name)).join(" › ") : "전체 문서";
     $("#viewHub").innerHTML = `
       <div class="hub-head">
         <span class="hub-ico"><svg class="ic"><use href="#${c.icon}"/></svg></span>
         <div>
           <h1>${c.id}. ${U.esc(c.name)}</h1>
-          <p>${U.esc(c.desc)} · ${folder ? "폴더: " + U.esc(folder.name) : "전체 문서"} <b style="color:var(--navy)">${rows.length}</b>건</p>
+          <p>${U.esc(c.desc)} · ${pathText} <b style="color:var(--navy)">${rows.length}</b>건</p>
         </div>
         <div class="hub-actions">
           <button class="btn primary" id="catNew"><svg class="ic"><use href="#i-plus"/></svg>새 문서</button>
@@ -686,11 +820,12 @@
       </div>
       <div class="hub-tabs">
         <button class="hub-tab${!S.folderId ? " active" : ""}" data-folder="">전체 문서</button>
-        ${rootFolders.map((f) => `<button class="hub-tab${S.folderId === f.id ? " active" : ""}" data-folder="${f.id}">${U.esc(f.name)}</button>`).join("")}
+        ${folder ? `<button class="hub-tab" data-folder="${folder.parent_id || ""}">↑ 상위</button>` : ""}
+        ${tabFolders.map((f) => `<button class="hub-tab${S.folderId === f.id ? " active" : ""}" data-folder="${f.id}">${U.esc(f.name)}<span class="tab-n">${countInFolder(c.id, f.id)}</span></button>`).join("")}
       </div>
       ${rows.length ? `<div class="doc-grid">${rows.map(docCard).join("")}</div>` : `
-        <div class="empty-panel"><b>문서가 없습니다</b>
-          ${store.isActive() ? "‘새 문서’로 새로 쓰거나, 내 기기 파일을 불러와 바로 편집할 수 있습니다." : "로그인하면 문서를 작성할 수 있습니다."}
+        <div class="empty-panel"><b>${tabFolders.length ? "이 폴더에는 문서가 없습니다" : "문서가 없습니다"}</b>
+          ${tabFolders.length ? "위 폴더를 눌러 들어가거나, ‘새 문서’로 이 폴더에 문서를 만들 수 있습니다." : (store.isActive() ? "‘새 문서’로 새로 쓰거나, 내 기기 파일을 불러와 바로 편집할 수 있습니다." : "로그인하면 문서를 작성할 수 있습니다.")}
         </div>`}`;
     $$("#viewHub [data-folder]").forEach((b) => b.addEventListener("click", () => {
       S.folderId = b.dataset.folder || null;
@@ -1055,7 +1190,7 @@
     }
     const cid0 = preset.category || (preset.folderCategory) || S.categoryId;
     const c = cat(cid0);
-    const folderOpts = store.foldersOf(cid0, null).map((f) => `<option value="${f.id}">${U.esc(f.name)}</option>`).join("");
+    const folderOpts = folderOptionsHTML(cid0, { includeRoot: false });
     const body = U.el("div", { class: "form" });
     body.innerHTML = `
       <label class="form-label">분류</label>
@@ -1108,7 +1243,7 @@
           const c2 = cat(Number(e.target.value));
           b.querySelector("#ndType").innerHTML = c2.docTypes.map((t) => `<option>${U.esc(t)}</option>`).join("");
           b.querySelector("#ndFolder").innerHTML = `<option value="">(폴더 없음)</option>` +
-            store.foldersOf(Number(e.target.value), null).map((f) => `<option value="${f.id}">${U.esc(f.name)}</option>`).join("");
+            folderOptionsHTML(Number(e.target.value), { includeRoot: false });
         });
         setTimeout(() => b.querySelector("#ndTitle").focus(), 60);
       }
@@ -1490,7 +1625,7 @@
     const fillFolders = () => {
       const cid = Number(localPane.querySelector("#impCat").value);
       localPane.querySelector("#impFolder").innerHTML = `<option value="">(폴더 없음)</option>` +
-        store.foldersOf(cid, null).map((f) => `<option value="${f.id}">${U.esc(f.name)}</option>`).join("");
+        folderOptionsHTML(cid, { includeRoot: false, selected: localPane.querySelector("#impFolder").value || "" });
     };
     fillFolders();
     localPane.querySelector("#impCat").addEventListener("change", fillFolders);
@@ -1608,6 +1743,141 @@
     renderTree();
     await openDoc(d.id);
     U.toast(`‘${title}’ 문서로 불러왔습니다. 내용을 바로 수정할 수 있습니다.`);
+  };
+
+  /* =====================================================================
+     파일 끌어다 놓기 (문서 목록·폴더·A4 편집기 어디에든)
+     ===================================================================== */
+  const DROP_EXTS = ["hwpx", "hwp", "docx", "txt", "md", "markdown", "html", "htm", "csv", "pdf"];
+  const isImageFile = (f) => /^image\//i.test(f.type || "") || /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif)$/i.test(f.name || "");
+  const isDroppable = (f) => isImageFile(f) || DROP_EXTS.includes(String(window.Importer.extOf(f.name) || ""));
+  const isFileDrag = (e) => !!(e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf("Files") >= 0);
+
+  const showDropHint = (on, text) => {
+    const el = $("#dropHint");
+    if (el) el.hidden = !on;
+    document.body.classList.toggle("dragover-file", !!on);
+    const t = $("#dropHintText");
+    if (t && text) t.textContent = text;
+  };
+
+  const dropZoneOf = (el) => {
+    if (!el || !el.closest) return "";
+    if (el.closest("#docBody, #a4page, #editorStage, #viewDoc")) return "editor";
+    if (el.closest("#explorer, #sidenav, #viewHub, #categoryTree, #menuScroll")) return "folder";
+    return "";
+  };
+
+  const dropHintTextFor = (zone) => zone === "editor"
+    ? "지금 열린 문서 본문에 넣습니다"
+    : (zone === "folder" ? "현재 폴더에 새 문서로 불러옵니다" : "새 문서로 불러옵니다");
+
+  const dropAsNewDoc = async (file) => {
+    if (!store.isActive() || !store.isStaff()) {
+      U.toast("파일을 문서로 불러오려면 승인된 임원으로 로그인해 주세요.");
+      openAuthModal();
+      return;
+    }
+    const catId = S.categoryId || 1;
+    const folderId = S.folderId || null;
+    const parsed = await window.Importer.parse(file);
+    const title = file.name.replace(/\.[^.]+$/, "");
+    const d = await store.newDoc({
+      category: catId, folderId, title,
+      docType: "불러온 문서 (." + (window.Importer.extOf(file.name) || "file") + ")",
+      meta: { page: {}, info: {} }
+    });
+    await store.saveDoc(d.id, { body_html: parsed.html, body_text: U.htmlToText(parsed.html) });
+    await store.loadDocIndex();
+    renderTree();
+    await openDoc(d.id);
+    U.toast(`‘${title}’ 문서로 불러왔습니다. 내용을 바로 고칠 수 있습니다.`);
+  };
+
+  const dropImage = async (file, zone) => {
+    if (!store.isActive() || !store.isStaff()) {
+      U.toast("이미지를 넣으려면 승인된 임원으로 로그인해 주세요.");
+      openAuthModal();
+      return;
+    }
+    const title = file.name.replace(/\.[^.]+$/, "");
+    if (zone === "editor" && S.doc && canEditCurrent()) {
+      const up = await store.uploadFile(file, "attachments");
+      Editor.insertHTML(`<p style="text-align:center"><img src="${U.attr(up.url)}" alt="${U.attr(file.name)}" style="max-width:100%"></p>`);
+      await saveDoc(true);
+      U.toast("이미지를 문서에 넣었습니다.");
+      return;
+    }
+    const catId = S.categoryId || 1;
+    const folderId = S.folderId || null;
+    const d = await store.newDoc({ category: catId, folderId, title, docType: "이미지", meta: { page: {}, info: {} } });
+    const up = await store.uploadFile(file, "attachments");
+    await store.saveDoc(d.id, {
+      body_html: `<p style="text-align:center"><img src="${U.attr(up.url)}" alt="${U.attr(file.name)}" style="max-width:100%"></p>`,
+      body_text: title
+    });
+    await store.loadDocIndex();
+    renderTree();
+    await openDoc(d.id);
+    U.toast(`‘${title}’ 문서로 이미지를 불러왔습니다.`);
+  };
+
+  const handleDroppedFiles = async (files, zone) => {
+    const usable = files.filter(isDroppable);
+    if (!usable.length) {
+      U.toast("지원하는 파일이 아닙니다. 한글·워드·텍스트·PDF·이미지를 놓아 주세요.", "error");
+      return;
+    }
+    if (usable.length < files.length) U.toast(`${files.length - usable.length}개 파일은 지원하지 않는 형식이라 건너뜁니다.`);
+    for (const file of usable) {
+      try {
+        if (isImageFile(file)) {
+          await dropImage(file, zone);
+        } else if (zone === "editor" && S.doc && canEditCurrent()) {
+          U.toast(`‘${file.name}’ 불러오는 중…`);
+          const parsed = await window.Importer.parse(file);
+          Editor.insertHTML(parsed.html + "<p><br></p>");
+          await saveDoc(true);
+          U.toast(`‘${file.name}’ 내용을 지금 문서에 넣었습니다.`);
+        } else {
+          U.toast(`‘${file.name}’ 불러오는 중…`);
+          await dropAsNewDoc(file);
+        }
+      } catch (err) {
+        console.warn(err);
+        U.toast(`‘${file.name}’을(를) 불러오지 못했습니다: ${err.message || ""}`, "error");
+      }
+    }
+  };
+
+  const bindFileDrop = () => {
+    let depth = 0;
+    const onDragIn = (e) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) { try { e.dataTransfer.dropEffect = "copy"; } catch (err) { /* 무시 */ } }
+      if (e.type === "dragenter") depth++;
+      showDropHint(true, dropHintTextFor(dropZoneOf(e.target) || (S.doc && canEditCurrent() ? "editor" : "folder")));
+    };
+    window.addEventListener("dragenter", onDragIn);
+    window.addEventListener("dragover", onDragIn);
+    window.addEventListener("dragleave", (e) => {
+      if (!isFileDrag(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) showDropHint(false);
+    });
+    window.addEventListener("dragend", () => { depth = 0; showDropHint(false); });
+    window.addEventListener("drop", async (e) => {
+      if (!isFileDrag(e)) return;
+      depth = 0;
+      showDropHint(false);
+      if (e.defaultPrevented) return; /* 불러오기 창의 드롭 영역이 이미 처리함 */
+      e.preventDefault();
+      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+      if (!files.length) { U.toast("폴더는 놓을 수 없습니다. 파일을 끌어다 놓아 주세요."); return; }
+      const zone = dropZoneOf(e.target) || (S.doc && canEditCurrent() ? "editor" : "folder");
+      await handleDroppedFiles(files, zone);
+    });
   };
 
   /* =====================================================================
@@ -1739,7 +2009,7 @@
       <select class="input" id="mvFolder"><option value="">(폴더 없음)</option></select>`;
     const fill = (cid) => {
       body.querySelector("#mvFolder").innerHTML = `<option value="">(폴더 없음)</option>` +
-        store.foldersOf(cid, null).map((f) => `<option value="${f.id}"${f.id === d.folder_id ? " selected" : ""}>${U.esc(f.name)}</option>`).join("");
+        folderOptionsHTML(cid, { includeRoot: false, selected: d.folder_id || "" });
     };
     fill(d.category);
     body.querySelector("#mvCat").addEventListener("change", (e) => fill(Number(e.target.value)));
@@ -2297,7 +2567,7 @@
       case "rowAbove": case "rowBelow": case "rowDelete": case "colLeft": case "colRight": case "colDelete": case "tableDelete": case "cellFill":
         Editor.tableOp(act); break;
       case "togglePageNum": Editor.setPageMeta({ showPageNum: !Editor.page.showPageNum }); break;
-      case "resetPage": Editor.setPageMeta({ margins: { top: 20, right: 20, bottom: 20, left: 20 }, header: "", footer: "", showPageNum: true }); U.toast("A4 기본값으로 되돌렸습니다."); break;
+      case "resetPage": Editor.setPageMeta({ margins: { top: 15, right: 20, bottom: 15, left: 20, header: 10, footer: 10, gutter: 0 }, header: "", footer: "", showPageNum: true }); U.toast("A4 기본값(위·아래 15mm, 좌·우 20mm)으로 되돌렸습니다."); break;
       case "paraSpacing": document.execCommand("formatBlock", false, "p"); U.toast("문단 간격을 초기화했습니다."); break;
       case "firstIndent": Editor.applyLineHeight(Editor.page.lineHeight); break;
       default: console.warn("unknown act", act);
@@ -2459,6 +2729,7 @@
   const applySideCollapsed = (collapsed) => {
     const c = !!collapsed && window.innerWidth > 900;
     $("#sidenav").classList.toggle("collapsed", c);
+    document.body.classList.toggle("sidenav-collapsed", c);
     const btn = $("#btnSideCollapse");
     if (btn) {
       const use = btn.querySelector("use");
@@ -2492,6 +2763,7 @@
 
   const bindGlobal = () => {
     bindTreeEvents();
+    bindFileDrop();
     renderRibbonActs();
 
     document.addEventListener("editor:change", () => {
@@ -2535,7 +2807,7 @@
     $("#btnPrint").addEventListener("click", () => { if (S.doc) Editor.print(); else U.toast("문서를 먼저 선택하세요."); });
     $("#btnAddRootFolder").addEventListener("click", () => {
       if (!store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
-      addFolder(null);
+      openFolderDialog({ mode: "add" });
     });
     $("#btnRecentMore").addEventListener("click", openRecentAll);
     $("#btnAiToggle").addEventListener("click", () => {
@@ -2590,7 +2862,11 @@
       else if (v === "logout") doLogout();
     }));
     $("#btnLogout").addEventListener("click", doLogout);
-    $("#btnBurger").addEventListener("click", () => { openSidenav(); setMobileTab("doc"); });
+    $("#btnBurger").addEventListener("click", () => {
+      /* PC에서는 접혀 있던 서식 목록을 다시 연다 */
+      if (window.innerWidth > 900) { setSideCollapsed(false); return; }
+      openSidenav(); setMobileTab("doc");
+    });
     $("#sidenavBackdrop").addEventListener("click", closeSidenav);
     $("#btnSideCollapse").addEventListener("click", () => {
       if (window.innerWidth <= 900) { closeSidenav(); return; }

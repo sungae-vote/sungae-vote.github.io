@@ -119,6 +119,12 @@
     await S.loadFolders();
   };
 
+  S.moveFolder = async (id, parentId) => {
+    const { error } = await sb.from("hub_folders").update({ parent_id: parentId || null }).eq("id", id);
+    if (error) throw error;
+    await S.loadFolders();
+  };
+
   S.deleteFolder = async (id) => {
     const { error } = await sb.from("hub_folders").delete().eq("id", id);
     if (error) throw error;
