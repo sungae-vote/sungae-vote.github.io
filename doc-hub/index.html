@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261215a">
+<link rel="stylesheet" href="css/styles.css?v=20261215b">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true">
@@ -88,7 +88,6 @@
 <div class="app" id="app">
   <!-- ===================== 상단 헤더 ===================== -->
   <header class="topbar">
-    <button class="hamburger" id="btnBurger" aria-label="메뉴 열기"><svg class="ic"><use href="#i-menu"/></svg></button>
     <button class="brand" id="btnBrand" title="홈으로">
       <span class="brand-text">
         <strong><span class="brand-year">2027</span> 성애원 아동자치회</strong>
@@ -99,6 +98,7 @@
       <div class="top-quick">
         <button class="tq" id="btnHome" title="홈" aria-label="홈"><svg class="ic"><use href="#i-home"/></svg><span>홈</span></button>
         <button class="tq" id="btnArchive" title="자료실" aria-label="자료실"><svg class="ic"><use href="#i-archive"/></svg><span>자료실</span></button>
+        <button class="tq" id="btnServices" title="자치회 서식 목록" aria-label="자치회 서식 목록" aria-haspopup="true" aria-expanded="false"><svg class="ic"><use href="#i-menu"/></svg><span>서식</span></button>
       </div>
       <label class="year-filter" title="연도로 문서 보기">
         <svg class="ic"><use href="#i-calendar"/></svg>
@@ -128,24 +128,17 @@
       </div>
       <button class="btn navy" id="btnLogout"><svg class="ic"><use href="#i-logout"/></svg><span>로그아웃</span></button>
       <button class="btn ai-toggle" id="btnAiToggle"><svg class="ic"><use href="#i-sparkle"/></svg><span>AI 도우미</span></button>
+      <div class="service-menu" id="serviceMenu" hidden>
+        <div class="sm-head">
+          <span>자치회 서식 목록</span>
+          <button class="sm-close" id="btnServiceClose" aria-label="닫기"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
+        <nav class="side-menu" id="sideMenu" aria-label="자치회 서식 목록"></nav>
+      </div>
     </div>
   </header>
 
   <div class="shell">
-    <!-- ===================== 왼쪽 네이비 메뉴 ===================== -->
-    <aside class="sidenav" id="sidenav">
-      <div class="sidenav-head">
-        <span class="sn-title">자치회 서식 목록</span>
-        <button class="sn-collapse" id="btnSideCollapse" title="서식 목록 접기" aria-label="서식 목록 접기"><svg class="ic"><use href="#i-panel-left"/></svg></button>
-      </div>
-      <nav class="side-menu" id="sideMenu" aria-label="자치회 서식 목록"></nav>
-      <div class="sidenav-foot">
-        <svg class="building" viewBox="0 0 120 64" aria-hidden="true"><use href="#i-building"/></svg>
-        <p>2027년 아동자치회<br><span>통합 문서관리 시스템</span></p>
-      </div>
-    </aside>
-    <div class="sidenav-backdrop" id="sidenavBackdrop" hidden></div>
-
     <!-- ===================== 두 번째 패널: 문서 분류 ===================== -->
     <aside class="explorer" id="explorer">
       <div class="explorer-main" id="explorerMain">
@@ -350,13 +343,13 @@
 <input type="file" id="docFileInput" hidden accept=".hwpx,.hwp,.docx,.txt,.md,.markdown,.html,.htm,.csv,.pdf,application/pdf,text/plain">
 
 <script src="vendor/supabase-js.min.js"></script>
-<script src="js/config.js?v=20261215a"></script>
-<script src="js/util.js?v=20261215a"></script>
-<script src="js/store.js?v=20261215a"></script>
-<script src="js/ai.js?v=20261215a"></script>
-<script src="js/editor.js?v=20261215a"></script>
-<script src="js/importer.js?v=20261215a"></script>
-<script src="js/admin.js?v=20261215a"></script>
-<script src="js/app.js?v=20261215a"></script>
+<script src="js/config.js?v=20261215b"></script>
+<script src="js/util.js?v=20261215b"></script>
+<script src="js/store.js?v=20261215b"></script>
+<script src="js/ai.js?v=20261215b"></script>
+<script src="js/editor.js?v=20261215b"></script>
+<script src="js/importer.js?v=20261215b"></script>
+<script src="js/admin.js?v=20261215b"></script>
+<script src="js/app.js?v=20261215b"></script>
 </body>
 </html>

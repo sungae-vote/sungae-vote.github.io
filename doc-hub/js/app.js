@@ -300,7 +300,7 @@
   };
 
   const goSide = (key) => {
-    closeSidenav();
+    closeServiceMenu();
     if (key === "permissions") {
       if (window.Admin) Admin.open();
       return;
@@ -1764,7 +1764,7 @@
   const dropZoneOf = (el) => {
     if (!el || !el.closest) return "";
     if (el.closest("#docBody, #a4page, #editorStage, #viewDoc")) return "editor";
-    if (el.closest("#explorer, #sidenav, #viewHub, #categoryTree, #menuScroll")) return "folder";
+    if (el.closest("#explorer, #viewHub, #categoryTree, #menuScroll")) return "folder";
     return "";
   };
 
@@ -2720,28 +2720,22 @@
     $$("#mobileTabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
     if (tab === "doc") setTimeout(() => { try { Editor.relayout(); } catch (e) { /* 무시 */ } }, 40);
   };
-  const openSidenav = () => { $("#sidenav").classList.add("open"); $("#sidenavBackdrop").hidden = false; };
-  const closeSidenav = () => { $("#sidenav").classList.remove("open"); $("#sidenavBackdrop").hidden = true; };
-
-  /* 서식 목록 사이드바 접기/펼치기 (PC·태블릿) */
-  const SIDE_KEY = "hub.sideCollapsed";
-  const sidePref = () => { try { return localStorage.getItem(SIDE_KEY) === "1"; } catch (e) { return false; } };
-  const applySideCollapsed = (collapsed) => {
-    const c = !!collapsed && window.innerWidth > 900;
-    $("#sidenav").classList.toggle("collapsed", c);
-    document.body.classList.toggle("sidenav-collapsed", c);
-    const btn = $("#btnSideCollapse");
-    if (btn) {
-      const use = btn.querySelector("use");
-      if (use) use.setAttribute("href", c ? "#i-panel-right" : "#i-panel-left");
-      btn.title = c ? "서식 목록 펼치기" : "서식 목록 접기";
-      btn.setAttribute("aria-label", btn.title);
-    }
-    try { Editor.relayout(); } catch (e) { /* 편집기 준비 전이면 무시 */ }
+  const openServiceMenu = () => {
+    const m = $("#serviceMenu");
+    if (!m) return;
+    m.hidden = false;
+    const b = $("#btnServices");
+    if (b) b.setAttribute("aria-expanded", "true");
+    renderMenu();
+    renderSideCounts();
+    markMenu();
   };
-  const setSideCollapsed = (collapsed) => {
-    try { localStorage.setItem(SIDE_KEY, collapsed ? "1" : "0"); } catch (e) { /* 무시 */ }
-    applySideCollapsed(collapsed);
+  const closeServiceMenu = () => {
+    const m = $("#serviceMenu");
+    if (!m) return;
+    m.hidden = true;
+    const b = $("#btnServices");
+    if (b) b.setAttribute("aria-expanded", "false");
   };
 
   /* 분류 패널 접기/펼치기 (PC·태블릿) */
@@ -2862,15 +2856,15 @@
       else if (v === "logout") doLogout();
     }));
     $("#btnLogout").addEventListener("click", doLogout);
-    $("#btnBurger").addEventListener("click", () => {
-      /* PC에서는 접혀 있던 서식 목록을 다시 연다 */
-      if (window.innerWidth > 900) { setSideCollapsed(false); return; }
-      openSidenav(); setMobileTab("doc");
+    /* 상단 '서식' 버튼 → 자치회 서식 목록 드롭다운 */
+    $("#btnServices").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = !$("#serviceMenu").hidden;
+      if (open) closeServiceMenu(); else { $("#profileMenu").hidden = true; openServiceMenu(); }
     });
-    $("#sidenavBackdrop").addEventListener("click", closeSidenav);
-    $("#btnSideCollapse").addEventListener("click", () => {
-      if (window.innerWidth <= 900) { closeSidenav(); return; }
-      setSideCollapsed(!$("#sidenav").classList.contains("collapsed"));
+    $("#btnServiceClose").addEventListener("click", () => closeServiceMenu());
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#serviceMenu") && !e.target.closest("#btnServices") && !e.target.closest("#mobileTabs")) closeServiceMenu();
     });
     $("#btnBrand").addEventListener("click", () => setView("home"));
     $("#btnHome").addEventListener("click", () => setView("home"));
@@ -2878,10 +2872,9 @@
     $("#btnExplorerCollapse").addEventListener("click", () => setExplorerCollapsed(true));
     $("#btnExplorerOpen").addEventListener("click", () => setExplorerCollapsed(false));
     applyExplorer(explorerPref());
-    applySideCollapsed(sidePref());
     $$("#mobileTabs button").forEach((b) => b.addEventListener("click", () => {
-      if (b.dataset.tab === "menu") { openSidenav(); setMobileTab("doc"); return; }
-      closeSidenav();
+      if (b.dataset.tab === "menu") { openServiceMenu(); return; }
+      closeServiceMenu();
       setMobileTab(b.dataset.tab);
     }));
 
@@ -2909,13 +2902,12 @@
     document.addEventListener("keydown", (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); saveDoc(); }
       if ((e.ctrlKey || e.metaKey) && e.key === "p" && document.activeElement === Editor.body()) { e.preventDefault(); Editor.printPreview(); }
-      if (e.key === "Escape") { closeAi(); closeSidenav(); }
+      if (e.key === "Escape") { closeAi(); closeServiceMenu(); }
     });
     window.addEventListener("resize", U.debounce(() => {
       Editor.relayout();
-      if (window.innerWidth >= 900) closeSidenav();
+      closeServiceMenu();
       applyExplorer(explorerPref());
-      applySideCollapsed(sidePref());
     }, 200));
     $("#aiEngine").textContent = AI.isRemoteOn() ? "외부 API 연결" : "내장 엔진";
     setMobileTab("doc");
