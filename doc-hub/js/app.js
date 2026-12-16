@@ -1073,8 +1073,8 @@
   };
 
   const unsupportedMsg = (ext) => {
-    if (ext === "hwp") return "한글 바이너리(.hwp) 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 한글에서 확인해 주세요.";
-    if (ext === "xls") return "구형 엑셀(.xls) 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 확인해 주세요.";
+    if (ext === "hwp") return "이 한글 문서의 내용을 읽지 못했습니다(암호 설정·손상·지원되지 않는 아주 오래된 형식). 원본을 내려받아 한글에서 확인해 주세요.";
+    if (ext === "xls") return "이 엑셀 문서의 내용을 읽지 못했습니다. 원본을 내려받아 확인해 주세요.";
     if (["ppt", "pptx"].includes(ext)) return "파워포인트 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 확인해 주세요.";
     if (ext === "doc") return "구형 워드(.doc) 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 확인해 주세요.";
     if (ext === "zip") return "압축(zip) 파일은 미리보기를 지원하지 않습니다. 원본을 내려받아 압축을 풀어 확인해 주세요.";
@@ -1213,13 +1213,60 @@
     await startFromTop();
   };
 
+  /* ---------- HWP: 한글 바이너리(.hwp)를 브라우저에서 직접 읽어 표·양식 그대로 ---------- */
+  const renderHwpPreview = async (blob, doc, f, body, isCurrent) => {
+    if (!window.HwpViewer) throw new Error("한글 문서 뷰어를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (!isCurrent()) return;
+    const res = window.HwpViewer.render(bytes);
+    if (!isCurrent()) return;
+    if (!res || !res.html || !res.html.replace(/<p[^>]*>(&nbsp;)?<\/p>/g, "").trim()) {
+      throw new Error("문서 본문을 읽지 못했습니다");
+    }
+    body.innerHTML = `<div class="pv-doc-scroll"><div class="preview-doc hwp-doc">${res.html}</div></div>`;
+  };
+
+  /* ---------- 구형 엑셀(.xls): SheetJS를 그때만 불러와 시트 표로 ---------- */
+  const ensureSheetJS = () => {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = new URL("vendor/xlsx.full.min.js", document.baseURI).href;
+      s.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error("엑셀 변환기를 불러오지 못했습니다.")));
+      s.onerror = () => reject(new Error("엑셀 변환기를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."));
+      document.head.appendChild(s);
+    });
+  };
+
+  const xlsSheets = (buffer) => {
+    const XLSX = window.XLSX;
+    const wb = XLSX.read(new Uint8Array(buffer), { type: "array", cellDates: false });
+    const out = [];
+    (wb.SheetNames || []).forEach((name) => {
+      const ws = wb.Sheets[name];
+      if (!ws) return;
+      let html = XLSX.utils.sheet_to_html(ws, { editable: false, header: "", footer: "" });
+      const m = /<table[^>]*>([\s\S]*)<\/table>/i.exec(html);
+      const body = m ? m[1] : html;
+      out.push({ name: name, html: `<p class="xls-sheet-name">${U.esc(name)}</p><table class="doc-table xls-table"><tbody>${body}</tbody></table>` });
+    });
+    return out;
+  };
+
   /* ---------- XLSX: 시트 탭 전환 + 표 미리보기 ---------- */
   const renderXlsxPreview = async (doc, f, body, isCurrent) => {
     const blob = await store.downloadBlob(f.path);
     if (!isCurrent()) return;
-    const res = await window.Importer.parseXlsx(await blob.arrayBuffer());
-    if (!isCurrent()) return;
-    const sheets = (res && res.sheets) || [];
+    let sheets = [];
+    if (f.ext === "xls") {
+      await ensureSheetJS();
+      if (!isCurrent()) return;
+      sheets = xlsSheets(await blob.arrayBuffer());
+    } else {
+      const res = await window.Importer.parseXlsx(await blob.arrayBuffer());
+      if (!isCurrent()) return;
+      sheets = (res && res.sheets) || [];
+    }
     if (!sheets.length) throw new Error("엑셀 문서에서 표시할 시트를 찾지 못했습니다.");
     body.innerHTML = `<div class="pv-doc-scroll"><div class="pv-xlsx">
       <div class="pv-xlsx-tabs" role="tablist" aria-label="엑셀 시트"></div>
@@ -1269,7 +1316,13 @@
         if (img) img.addEventListener("error", () => { if (isCurrent()) showUnsupported(doc, f, "이미지를 불러오지 못했습니다. 원본을 내려받아 확인해 주세요."); });
         return;
       }
-      if (f.ext === "xlsx") {
+      if (f.ext === "hwp") {
+        const blob = await store.downloadBlob(f.path);
+        if (!isCurrent()) return;
+        await renderHwpPreview(blob, doc, f, body, isCurrent);
+        return;
+      }
+      if (f.ext === "xlsx" || f.ext === "xls") {
         await renderXlsxPreview(doc, f, body, isCurrent);
         if (!isCurrent()) return;
         return;
