@@ -138,57 +138,62 @@
     const suggest = fill ? "- \ucd94\uac00 \uac74\uc758\uc0ac\ud56d \uc5c6\uc74c" : `<p><br></p>`;
 
     return `
-<table class="doc-table mnt">
-  <colgroup><col span="20" style="width:5%"></colgroup>
+<table class="doc-table mnt mnt-head">
+  <colgroup><col style="width:49.5%"><col style="width:3.6%"><col style="width:9%"><col style="width:9.6%"><col style="width:9.7%"><col style="width:9%"><col style="width:9.6%"></colgroup>
   <tbody>
     <tr>
-      <td class="mnt-title" colspan="9" rowspan="2">${esc(title)}</td>
-      <td class="mnt-lab mnt-vert" rowspan="2">\uacb0<br>\uc7ac</td>
-      ${MNT_SIGN.map((n) => `<td class="mnt-lab c" colspan="2">${n}</td>`).join("")}
+      <td class="mnt-title" rowspan="2">${esc(title)}</td>
+      <td class="mnt-vert" rowspan="2">\uacb0<br>\uc7ac</td>
+      ${MNT_SIGN.map((n) => `<td class="mnt-signh c">${n}</td>`).join("")}
     </tr>
     <tr>
-      ${MNT_SIGN.map(() => `<td class="mnt-appr" colspan="2">&nbsp;</td>`).join("")}
+      ${MNT_SIGN.map(() => `<td class="mnt-appr">&nbsp;</td>`).join("")}
+    </tr>
+  </tbody>
+</table>
+<table class="doc-table mnt mnt-main">
+  <colgroup><col style="width:14.7%"><col style="width:15.8%"><col style="width:10.7%"><col style="width:11%"><col style="width:19.5%"><col style="width:13.4%"><col style="width:14.9%"></colgroup>
+  <tbody>
+    <tr>
+      <td class="mnt-lab c">\uc77c &nbsp; \uc2dc</td>
+      <td class="mnt-date"><div class="mnt-d1">${nb(esc(d1))}</div><div class="mnt-d2">${nb(esc(d2))}</div></td>
+      <td class="mnt-lab c">\uc7a5 &nbsp; \uc18c</td>
+      <td class="c">${nb(esc(fill ? x.place : ""))}</td>
+      <td class="mnt-lab c mnt-sm">\uc9c4\ud589 / \uae30\ub85d</td>
+      <td class="c" colspan="2">${nb(esc(fill ? x.author : ""))}</td>
     </tr>
     <tr>
-      <td class="mnt-lab c" colspan="3">\uc77c &nbsp; \uc2dc</td>
-      <td class="mnt-date" colspan="3"><div class="mnt-d1">${nb(esc(d1))}</div><div class="mnt-d2">${nb(esc(d2))}</div></td>
-      <td class="mnt-lab c" colspan="2">\uc7a5 &nbsp; \uc18c</td>
-      <td colspan="3">${nb(esc(fill ? x.place : ""))}</td>
-      <td class="mnt-lab c mnt-sm" colspan="2">\uc9c4\ud589 / \uae30\ub85d</td>
-      <td colspan="7">${nb(esc(fill ? x.author : ""))}</td>
+      <td class="mnt-lab" rowspan="4">\ucc38\uc11d \ubc0f<br>\ubd88\ucc38 \ud604\ud669</td>
+      <td class="mnt-lab c" colspan="4">\ucc38\uc11d\uc790</td>
+      <td class="mnt-lab c">\ucc38\uc11d</td>
+      <td class="mnt-lab c">\ubd88\ucc38</td>
     </tr>
     <tr>
-      <td class="mnt-lab" rowspan="4" colspan="3">\ucc38\uc11d \ubc0f<br>\ubd88\ucc38 \ud604\ud669</td>
-      <td class="mnt-lab c" colspan="10">\ucc38\uc11d\uc790</td>
-      <td class="mnt-lab c" colspan="3">\ucc38\uc11d</td>
-      <td class="mnt-lab c" colspan="4">\ubd88\ucc38</td>
+      <td class="mnt-people mnt-names" colspan="4">${nb(esc(people))}</td>
+      <td class="c">${cnt.att ? esc(cnt.att) + "\uba85" : "&nbsp;"}</td>
+      <td class="c">${cnt.abs ? esc(cnt.abs) + "\uba85" : "&nbsp;"}</td>
     </tr>
-    <tr>
-      <td class="mnt-people" colspan="10">${nb(esc(people))}</td>
-      <td class="c" colspan="3">${cnt.att ? esc(cnt.att) + "\uba85" : "&nbsp;"}</td>
-      <td class="c" colspan="4">${cnt.abs ? esc(cnt.abs) + "\uba85" : "&nbsp;"}</td>
-    </tr>
-    <tr><td class="mnt-lab c" colspan="17">\ubd88\ucc38\uc790</td></tr>
-    <tr><td class="mnt-people" colspan="17">&nbsp;</td></tr>
-    <tr><td class="mnt-lab c" colspan="3">\uc8fc &nbsp; \uc81c</td><td class="mnt-row" colspan="17">${nb(esc(fill ? (x.title || "") : ""))}</td></tr>
-    <tr><td class="mnt-lab c" colspan="3">\uc548 &nbsp; \uac74</td><td class="mnt-agenda" colspan="17">${agendaHTML}</td></tr>
-    <tr><td class="mnt-lab" colspan="3">\ud68c\uc758\ub0b4\uc6a9</td><td class="mnt-body" colspan="17">${bodyBlocks}</td></tr>
-    <tr><td class="mnt-lab c" colspan="3">\uc804\ub2ec\uc0ac\ud56d</td><td class="mnt-row" colspan="17">${delivery}</td></tr>
-    <tr><td class="mnt-lab c" colspan="3">\uac74 &nbsp; \uc758</td><td class="mnt-row" colspan="17">${suggest}</td></tr>
+    <tr><td class="mnt-lab c" colspan="6">\ubd88\ucc38\uc790</td></tr>
+    <tr><td class="mnt-people" colspan="6">&nbsp;</td></tr>
+    <tr><td class="mnt-lab c">\uc8fc &nbsp; \uc81c</td><td class="mnt-row" colspan="6">${nb(esc(fill ? (x.title || "") : ""))}</td></tr>
+    <tr><td class="mnt-lab c">\uc548 &nbsp; \uac74</td><td class="mnt-agenda" colspan="6">${agendaHTML}</td></tr>
+    <tr><td class="mnt-lab">\ud68c\uc758\ub0b4\uc6a9</td><td class="mnt-body" colspan="6">${bodyBlocks}</td></tr>
+    <tr><td class="mnt-lab c">\uc804\ub2ec\uc0ac\ud56d</td><td class="mnt-row mnt-delivery" colspan="6">${delivery}</td></tr>
+    <tr><td class="mnt-lab c">\uac74 &nbsp; \uc758</td><td class="mnt-row mnt-suggest" colspan="6">${suggest}</td></tr>
   </tbody>
 </table>
 <div class="page-break"></div>
 <table class="doc-table mnt mnt-photo">
-  <colgroup><col span="20" style="width:5%"></colgroup>
+  <colgroup><col style="width:14.7%"><col style="width:42.3%"><col style="width:43%"></colgroup>
   <tbody>
     <tr>
-      <td class="mnt-lab" colspan="3" rowspan="2">\uc0ac\uc9c4 \ucca8\ubd80</td>
-      <td class="mnt-lab c" colspan="7">&lt;\ud68c\uc758 \uc0ac\uc9c4&gt;</td>
-      <td class="mnt-lab c" colspan="10">&lt;\uac8c\uc2dc \uc0ac\uc9c4&gt;</td>
+      <td class="mnt-lab" rowspan="2">\uc0ac\uc9c4 \ucca8\ubd80</td>
+      <td class="mnt-th c">&lt;\ud68c\uc758 \uc0ac\uc9c4&gt;</td>
+      <td class="mnt-th c">&lt;\uac8c\uc2dc \uc0ac\uc9c4&gt;</td>
     </tr>
     <tr>
-      <td class="mnt-photo mnt-photo-cell" colspan="7" data-photo="meeting"><span class="mnt-photo-hint">\ud074\ub9ad\ud558\uac70\ub098 \uc0ac\uc9c4\uc744 \ubd99\uc5ec\ub123\uc73c\uc138\uc694</span></td>
-      <td class="mnt-photo mnt-photo-cell" colspan="10" data-photo="post"><span class="mnt-photo-hint">\ud074\ub9ad\ud558\uac70\ub098 \uc0ac\uc9c4\uc744 \ubd99\uc5ec\ub123\uc73c\uc138\uc694</span></td>
+      <td class="mnt-photo mnt-photo-cell" data-photo="meeting"><span class="mnt-photo-hint">\ud074\ub9ad\ud558\uac70\ub098 \uc0ac\uc9c4\uc744 \ubd99\uc5ec\ub123\uc73c\uc138\uc694</span></td>
+      <td class="mnt-photo mnt-photo-cell" data-photo="post"><span class="mnt-photo-hint">\ud074\ub9ad\ud558\uac70\ub098 \uc0ac\uc9c4\uc744 \ubd99\uc5ec\ub123\uc73c\uc138\uc694</span></td>
     </tr>
   </tbody>
 </table>
