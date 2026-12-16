@@ -564,6 +564,8 @@ a { color: var(--blue); }
 .pv-doc-scroll .preview-doc.hwp-doc { max-width: 840px; }
 .preview-doc.hwp-doc p { margin: 0; }
 .preview-doc.hwp-doc .doc-table.hwp-table { border-collapse: collapse; margin: 5pt 0; width: 100%; table-layout: fixed; }
+.preview-doc.hwp-doc .hwp-tbl-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.preview-doc.hwp-doc .hwp-tbl-wrap + .hwp-tbl-wrap { margin-top: 4pt; }
 .preview-doc.hwp-doc .doc-table.hwp-table td { word-break: break-word; overflow-wrap: anywhere; line-height: 1.35; }
 .preview-doc.hwp-doc .doc-table.hwp-table td > p { margin: 0; }
 .preview-doc.hwp-doc .hwp-note { margin: 0 0 6pt; font-size: 9pt; color: #64748B; }

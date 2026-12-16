@@ -704,7 +704,10 @@
     var total = 0;
     for (c = 0; c < cols; c++) total += colW[c];
 
-    var html = '<table class="doc-table hwp-table" style="table-layout:fixed;width:100%"><colgroup>';
+    // 좁은 화면에서 열이 많은 표는 글자가 뭉개지지 않도록 최소 폭을 주고 가로로 넘겨 봅니다.
+    var minW = Math.min(Math.max(0, cols - 2) * 78, 660);
+    var html = '<div class="hwp-tbl-wrap"><table class="doc-table hwp-table" style="table-layout:fixed;width:100%' +
+      (minW > 0 ? ";min-width:" + minW + "px" : "") + '"><colgroup>';
     for (c = 0; c < cols; c++) {
       html += '<col style="width:' + (total ? (colW[c] / total * 100).toFixed(3) : (100 / cols).toFixed(3)) + '%">';
     }
@@ -724,7 +727,7 @@
       }
       html += "</tr>";
     }
-    html += "</tbody></table>";
+    html += "</tbody></table></div>";
     return html;
   };
 
