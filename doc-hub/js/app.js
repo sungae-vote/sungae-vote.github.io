@@ -72,7 +72,7 @@
     };
   };
 
-  const canManage = (category) => store.isActive() && store.isStaff() && store.canWriteCategory(category);
+  const canManage = () => true;
 
   /* =====================================================================
      부팅 · 데이터
@@ -83,12 +83,8 @@
     if (loc) { S.categoryId = loc.c; S.folderId = loc.f || null; }
     renderTree();
     renderRecent();
-    renderAuthState();
     setView(S.categoryId === -1 ? "home" : "list");
     renderCurrent();
-
-    try { await store.initAuth(); } catch (e) { console.warn(e); }
-    renderAuthState();
     await refreshData();
   };
 
@@ -108,17 +104,12 @@
     try {
       await store.loadFolders();
       await store.loadDocIndex();
-      if (store.isAdmin() && store.isActive()) {
-        try { await store.ensureDefaultFolders(); } catch (e) { console.warn(e); }
-        try { await ensurePhotoFolder(); } catch (e) { console.warn(e); }
-      }
     } catch (e) {
       console.warn("데이터 로드", e);
       U.toast("문서 목록을 불러오지 못했습니다: " + (e.message || ""), "warn");
     }
     renderTree();
     renderRecent();
-    renderAuthState();
     renderCurrent();
   };
 
@@ -408,7 +399,6 @@
   };
 
   const openFolderDialog = ({ mode = "add", folder = null, parentId = null } = {}) => {
-    if (!store.isActive() || !store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
     const isEdit = mode === "edit" && !!folder;
     const cid = isEdit ? folder.category
       : (parentId ? (findFolder(parentId) || {}).category || (S.categoryId || 1) : (S.categoryId || 1));
@@ -479,7 +469,6 @@
   };
 
   const removeFolder = async (id) => {
-    if (!store.isActive() || !store.isStaff()) { U.toast("폴더 관리는 승인된 임원만 가능합니다."); return; }
     const f = findFolder(id);
     const kids = f ? store.foldersOf(f.category, f.id) : [];
     const ok = await U.confirm(`‘${f ? f.name : "폴더"}’ 폴더를 삭제할까요?`
@@ -527,27 +516,6 @@
   };
 
   /* =====================================================================
-     권한 · 인증 표시
-     ===================================================================== */
-  const renderAuthState = () => {
-    const logged = !!store.session;
-    const name = (store.profile && store.profile.display_name) || (logged ? "승인 대기" : "게스트");
-    $("#profileName").textContent = logged ? name + " 님" : "게스트";
-    $("#profileRole").textContent = logged ? store.roleLabel() : "로그인이 필요합니다";
-    $("#pmName").textContent = logged ? name + " 님" : "게스트";
-    $("#pmRole").textContent = logged ? (store.isActive() ? store.roleLabel() : "승인 대기") : "로그인하면 파일을 올릴 수 있습니다";
-    $("#btnLogout").hidden = !logged;
-    $("#pmLogin").hidden = logged;
-    $("#pmLogout").hidden = !logged;
-    $("#pmAdmin").hidden = !store.isSuper();
-    const pending = logged && store.profile && store.profile.status === "pending";
-    if (pending && !S.remoteBannerShown) {
-      S.remoteBannerShown = true;
-      U.toast("가입 승인 대기 중입니다. 관리자 승인 후 파일을 올릴 수 있습니다.", "warn");
-    }
-  };
-
-  /* =====================================================================
      홈 대시보드
      ===================================================================== */
   const renderHome = () => {
@@ -563,14 +531,13 @@
     const counts = {};
     docs.forEach((d) => { counts[d.category] = (counts[d.category] || 0) + 1; });
     const maxCount = Math.max(1, ...Object.values(counts));
-    const name = (store.profile && store.profile.display_name) || "게스트";
     const today = new Date();
     const yo = ["일", "월", "화", "수", "목", "금", "토"][today.getDay()];
 
     $("#viewHome").innerHTML = `
       <div class="home-hero">
         <div>
-          <h1>안녕하세요, ${U.esc(name)} 님</h1>
+          <h1>성애원 아동자치회 문서 보관함</h1>
           <p>${today.getFullYear()}년 ${today.getMonth() + 1}월 ${today.getDate()}일 (${yo}) · 2027 성애원 아동자치회 문서 보관함입니다.</p>
           <div class="hero-actions">
             <button class="btn white" data-ha="upload"><svg class="ic"><use href="#i-upload"/></svg>문서 올리기</button>
@@ -732,7 +699,7 @@
     if (allMode) dropDest = "‘자치회의록(1번)’ 분류";
     else if (folder) dropDest = `‘${folder.name}’ 폴더`;
     else dropDest = `‘${c.short}’ 분류`;
-    const dropNote = `<div class="drop-note"><svg class="ic"><use href="#i-upload"/></svg><span>파일을 이 화면으로 끌어다 놓으면 <b>${U.esc(dropDest.replace(/^‘|’/g, ""))}</b>에 바로 저장됩니다. ${store.isStaff() ? "" : "(로그인 후 파일을 올릴 수 있습니다)"}</span></div>`;
+    const dropNote = `<div class="drop-note"><svg class="ic"><use href="#i-upload"/></svg><span>파일을 이 화면으로 끌어다 놓으면 <b>${U.esc(dropDest.replace(/^‘|’/g, ""))}</b>에 바로 저장됩니다.</span></div>`;
 
     const hasKids = folder && store.foldersOf(c.id, folder.id).length > 0;
     const toolbar = (folder || rows.length) ? `<div class="list-toolbar">
@@ -753,7 +720,7 @@
       const emptyTitle = searching ? "검색 결과가 없습니다" : "이 곳에는 아직 문서가 없습니다";
       const emptyDesc = searching
         ? "다른 검색어를 넣거나 왼쪽에서 분류·폴더를 눌러 보세요."
-        : (store.isStaff() ? "파일을 이 화면으로 끌어다 놓거나 아래 <b>문서 올리기</b> 버튼으로 첫 파일을 올려 보세요." : "로그인하면 파일을 올릴 수 있습니다. 게스트는 공개된 문서를 미리보기·다운로드할 수 있습니다.");
+        : "파일을 이 화면으로 끌어다 놓거나 아래 <b>문서 올리기</b> 버튼으로 첫 파일을 올려 보세요.";
       listHTML = `<div class="empty-panel">
         <span class="ep-ico"><svg class="ic"><use href="#i-upload"/></svg></span>
         <b>${emptyTitle}</b>
@@ -830,11 +797,6 @@
   };
 
   const openUploadModal = (preset = {}) => {
-    if (!store.isActive() || !store.isStaff()) {
-      U.toast("파일 올리기는 승인된 임원만 가능합니다.");
-      openAuthModal();
-      return;
-    }
     let catId = Number(preset.category || S.categoryId || 1);
     if (!CATS.find((c) => c.id === catId)) catId = 1;
     let folderId = preset.folderId !== undefined ? (preset.folderId || null) : (S.folderId || null);
@@ -868,8 +830,7 @@
         <input class="input" id="upNewFolderName" placeholder="새 폴더 이름 (예: 2027년 1분기)">
         <button type="button" class="btn sm" id="upNewFolderOk">만들기</button>
       </div>
-      <div class="row gap" style="margin-top:2px"><button type="button" class="btn sm" id="upNewFolderToggle"><svg class="ic"><use href="#i-plus"/></svg>새 폴더 만들기</button></div>
-      <label class="switch inline"><input type="checkbox" id="upPublic"><span>공개 파일로 표시 (로그인하지 않은 게스트도 열람)</span></label>`;
+      <div class="row gap" style="margin-top:2px"><button type="button" class="btn sm" id="upNewFolderToggle"><svg class="ic"><use href="#i-plus"/></svg>새 폴더 만들기</button></div>`;
 
     const fillFolders = (selected) => {
       const sel = body.querySelector("#upFolder");
@@ -945,7 +906,7 @@
             if (!picked.length) { U.toast("올릴 파일을 먼저 선택해 주세요."); return false; }
             const category = Number(body.querySelector("#upCat").value);
             const folder = body.querySelector("#upFolder").value || null;
-            const isPublic = body.querySelector("#upPublic").checked;
+            const isPublic = false;
             if (!store.canWriteCategory(category)) { U.toast("그 분류에 올릴 권한이 없습니다."); return false; }
             const res = await uploadBatch(picked, { category, folderId: folder, isPublic, modalBody: body });
             if (res.ok > 0) {
@@ -979,11 +940,6 @@
 
   const handleGlobalDrop = async (files) => {
     if (!files.length) return;
-    if (!store.isActive() || !store.isStaff()) {
-      U.toast("파일을 올리려면 승인된 임원으로 로그인해 주세요.");
-      openAuthModal();
-      return;
-    }
     const dest = dropDestInfo();
     if (!store.canWriteCategory(dest.category)) { U.toast("이 분류에 파일을 올릴 권한이 없습니다."); return; }
     const res = await uploadBatch(files, { category: dest.category, folderId: dest.folderId, isPublic: false });
@@ -1010,7 +966,6 @@
   };
   const dropHintText = () => {
     const dest = dropDestInfo();
-    if (!store.isActive() || !store.isStaff()) return "로그인하면 현재 폴더에 파일을 올릴 수 있습니다";
     return `${dest.label}에 원본 파일을 저장합니다`;
   };
 
@@ -1460,7 +1415,6 @@ img{max-width:100%}
      파일 관리: 이름 변경 · 폴더 이동 · 삭제
      ===================================================================== */
   const renameDoc = async (doc) => {
-    if (!store.isActive() || !store.isStaff()) { U.toast("이름 변경은 승인된 임원만 가능합니다."); return; }
     const f = fileInfo(doc);
     const name = await U.prompt("새 파일 이름", { title: "이름 변경", value: f.name, okLabel: "저장" });
     if (!name || name === f.name) return;
@@ -1480,7 +1434,6 @@ img{max-width:100%}
   };
 
   const moveDoc = async (doc) => {
-    if (!store.isActive() || !store.isStaff()) { U.toast("폴더 이동은 승인된 임원만 가능합니다."); return; }
     const catId = Number(doc.category);
     const folderId = doc.folder_id || null;
     const body = U.el("div", { class: "form" });
@@ -1518,7 +1471,6 @@ img{max-width:100%}
   };
 
   const deleteDoc = async (doc) => {
-    if (!store.isActive() || !store.isStaff()) { U.toast("삭제는 승인된 임원만 가능합니다."); return; }
     const f = fileInfo(doc);
     const ok = await U.confirm(`‘${f.name}’ 파일을 삭제할까요?\n원본 파일도 함께 지워지며 되돌릴 수 없습니다.`, "삭제");
     if (!ok) return;
@@ -1557,106 +1509,6 @@ img{max-width:100%}
     }
   };
   const doSearch = U.debounce(applySearch, 220);
-
-  /* =====================================================================
-     인증 · 설정
-     ===================================================================== */
-  const openAuthModal = () => {
-    const body = U.el("div", { class: "auth-modal" });
-    body.innerHTML = `
-      <div class="auth-tabs">
-        <button class="active" data-auth-tab="login">로그인</button>
-        <button data-auth-tab="signup">회원가입</button>
-        <button data-auth-tab="invite">초대 코드</button>
-      </div>
-      <div class="auth-pane" id="paneLogin">
-        <label class="form-label">이메일</label><input class="input" id="loginEmail" type="email" autocomplete="username" placeholder="name@example.com">
-        <label class="form-label">비밀번호</label><input class="input" id="loginPw" type="password" autocomplete="current-password">
-        <button class="btn primary block" id="btnDoLogin">로그인</button>
-        <p class="hint">성애원 아동자치회 구성원만 사용할 수 있습니다. 계정은 관리자가 발급하거나 가입 후 승인받습니다.</p>
-      </div>
-      <div class="auth-pane" id="paneSignup" hidden>
-        <label class="form-label">이름</label><input class="input" id="suName" placeholder="예) 이규민">
-        <label class="form-label">이메일</label><input class="input" id="suEmail" type="email" autocomplete="username">
-        <label class="form-label">비밀번호 (6자 이상)</label><input class="input" id="suPw" type="password" autocomplete="new-password">
-        <label class="form-label">초대 코드 (있으면)</label><input class="input" id="suInvite" placeholder="SG-XXXX">
-        <button class="btn primary block" id="btnDoSignup">가입하기</button>
-        <p class="hint">가입 후에는 관리자 승인 전까지 읽기만 가능합니다. 초대 코드가 있으면 즉시 사용할 수 있습니다.</p>
-      </div>
-      <div class="auth-pane" id="paneInvite" hidden>
-        <label class="form-label">초대 코드</label><input class="input" id="invCode" placeholder="SG-XXXX">
-        <button class="btn primary block" id="btnDoInvite">코드 등록</button>
-        <p class="hint">로그인한 상태에서 관리자가 발급한 초대 코드를 등록하면 역할이 부여됩니다.</p>
-      </div>`;
-    U.modal({
-      title: "로그인 · 회원가입", body,
-      buttons: [{ label: "닫기", value: "close" }],
-      onMount: (b) => {
-        b.querySelectorAll("[data-auth-tab]").forEach((t) => t.addEventListener("click", () => {
-          b.querySelectorAll("[data-auth-tab]").forEach((x) => x.classList.toggle("active", x === t));
-          b.querySelector("#paneLogin").hidden = t.dataset.authTab !== "login";
-          b.querySelector("#paneSignup").hidden = t.dataset.authTab !== "signup";
-          b.querySelector("#paneInvite").hidden = t.dataset.authTab !== "invite";
-        }));
-        const finish = async () => { U.closeModal(); renderAuthState(); await refreshData(); };
-        b.querySelector("#btnDoLogin").addEventListener("click", async () => {
-          const email = b.querySelector("#loginEmail").value.trim();
-          const pw = b.querySelector("#loginPw").value;
-          if (!email || !pw) { U.toast("이메일과 비밀번호를 입력하세요."); return; }
-          try { await store.signIn(email, pw); U.toast("로그인했습니다. " + store.roleLabel()); await finish(); }
-          catch (e) { U.toast("로그인 실패: " + e.message, "error"); }
-        });
-        b.querySelector("#btnDoSignup").addEventListener("click", async () => {
-          const name = b.querySelector("#suName").value.trim();
-          const email = b.querySelector("#suEmail").value.trim();
-          const pw = b.querySelector("#suPw").value;
-          const code = b.querySelector("#suInvite").value.trim();
-          if (!email || pw.length < 6) { U.toast("이메일과 6자 이상 비밀번호를 입력하세요."); return; }
-          try {
-            await store.signUp(email, pw, name);
-            if (code) { try { await store.redeemInvite(code); } catch (e) { U.toast("초대 코드: " + e.message, "warn"); } }
-            U.toast("가입되었습니다. 관리자 승인 후 파일을 올릴 수 있습니다.");
-            await finish();
-          } catch (e) { U.toast("가입 실패: " + e.message, "error"); }
-        });
-        b.querySelector("#btnDoInvite").addEventListener("click", async () => {
-          const code = b.querySelector("#invCode").value.trim();
-          if (!code) return;
-          try { await store.redeemInvite(code); U.toast("초대 코드를 등록했습니다."); await finish(); }
-          catch (e) { U.toast("실패: " + e.message, "error"); }
-        });
-        setTimeout(() => { const e = b.querySelector("#loginEmail"); if (e) e.focus(); }, 60);
-      }
-    });
-  };
-
-  const openSettings = () => {
-    const body = U.el("div", { class: "form" });
-    body.innerHTML = `
-      <h4 class="settings-h">내 정보</h4>
-      <label class="form-label">표시 이름</label>
-      <div class="row gap"><input class="input" id="stName" value="${U.attr((store.profile && store.profile.display_name) || "")}" ${store.session ? "" : "disabled"}>
-      <button class="btn sm" id="stSaveName" ${store.session ? "" : "disabled"}>저장</button></div>
-      <h4 class="settings-h">앱 정보</h4>
-      <p class="hint">${U.esc(CFG.APP_NAME)}<br>파일 저장소: Supabase hub-files · 문서 기록: hub_* 표<br>현재 역할: ${store.isActive() ? store.roleLabel() : (store.session ? "승인 대기" : "게스트")}</p>`;
-    U.modal({
-      title: "설정", body, buttons: [{ label: "닫기", value: "close" }],
-      onMount: (b) => {
-        b.querySelector("#stSaveName").addEventListener("click", async () => {
-          try { await store.updateMyName(b.querySelector("#stName").value.trim()); U.toast("이름을 저장했습니다."); renderAuthState(); }
-          catch (e) { U.toast(e.message, "error"); }
-        });
-      }
-    });
-  };
-
-  const doLogout = async () => {
-    closePreview();
-    await store.signOut();
-    renderAuthState();
-    await refreshData();
-    U.toast("로그아웃했습니다.");
-  };
 
   /* =====================================================================
      모바일 · 전역 이벤트
@@ -1721,26 +1573,6 @@ img{max-width:100%}
     $("#btnAddRootFolder").addEventListener("click", () => openFolderDialog({ mode: "add" }));
     $("#btnRecentMore").addEventListener("click", openRecentAll);
 
-    /* 프로필 메뉴 */
-    $("#btnProfile").addEventListener("click", (e) => {
-      e.stopPropagation();
-      const menu = $("#profileMenu");
-      menu.hidden = !menu.hidden;
-      $("#btnProfile").setAttribute("aria-expanded", String(!menu.hidden));
-    });
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest("#profile")) $("#profileMenu").hidden = true;
-    });
-    $$("#profileMenu [data-pm]").forEach((b) => b.addEventListener("click", () => {
-      $("#profileMenu").hidden = true;
-      const v = b.dataset.pm;
-      if (v === "login") openAuthModal();
-      else if (v === "settings") openSettings();
-      else if (v === "admin") window.Admin && window.Admin.open();
-      else if (v === "logout") doLogout();
-    }));
-    $("#btnLogout").addEventListener("click", doLogout);
-
     /* 미리보기 */
     $("#pvClose").addEventListener("click", () => closePreview());
     $("#previewOverlay").addEventListener("click", (e) => { if (e.target === $("#previewOverlay")) closePreview(); });
@@ -1804,7 +1636,6 @@ img{max-width:100%}
     /* 모바일 하단 탭 */
     $$("#mobileTabs button").forEach((b) => b.addEventListener("click", () => setMobileTab(b.dataset.tab)));
 
-    store.on((evt) => { if (evt === "auth") renderAuthState(); });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (!$("#previewOverlay").hidden) closePreview();

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261216e7">
+<link rel="stylesheet" href="css/styles.css?v=20261216f">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true">
@@ -78,24 +78,6 @@
           <option value="all">전체 연도</option>
         </select>
       </label>
-      <div class="profile" id="profile">
-        <button class="profile-btn" id="btnProfile" aria-haspopup="true" aria-expanded="false">
-          <span class="avatar" id="profileAvatar"><svg class="ic"><use href="#i-user"/></svg></span>
-          <span class="profile-txt"><b id="profileName">게스트</b><em id="profileRole">로그인이 필요합니다</em></span>
-          <svg class="ic caret"><use href="#i-chevron-down"/></svg>
-        </button>
-        <div class="profile-menu" id="profileMenu" hidden>
-          <div class="profile-menu-head">
-            <b id="pmName">게스트</b>
-            <span id="pmRole">게스트</span>
-          </div>
-          <button data-pm="login" id="pmLogin"><svg class="ic"><use href="#i-user"/></svg>로그인 · 회원가입</button>
-          <button data-pm="settings"><svg class="ic"><use href="#i-lock"/></svg>설정</button>
-          <button data-pm="admin" class="admin-only" id="pmAdmin" hidden><svg class="ic"><use href="#i-users"/></svg>구성원 관리</button>
-          <button data-pm="logout" id="pmLogout" hidden><svg class="ic"><use href="#i-logout"/></svg>로그아웃</button>
-        </div>
-      </div>
-      <button class="btn navy" id="btnLogout"><svg class="ic"><use href="#i-logout"/></svg><span>로그아웃</span></button>
       <button class="btn primary top-upload" id="btnTopUpload"><svg class="ic"><use href="#i-upload"/></svg><span>문서 올리기</span></button>
     </div>
   </header>
@@ -195,12 +177,11 @@
 
 <script src="vendor/supabase-js.min.js"></script>
 <script src="vendor/pako.min.js"></script>
-<script src="js/config.js?v=20261216e7"></script>
-<script src="js/util.js?v=20261216e7"></script>
-<script src="js/store.js?v=20261216e7"></script>
-<script src="js/hwp-viewer.js?v=20261216e7"></script>
-<script src="js/importer.js?v=20261216e7"></script>
-<script src="js/admin.js?v=20261216e7"></script>
-<script src="js/app.js?v=20261216e7"></script>
+<script src="js/config.js?v=20261216f"></script>
+<script src="js/util.js?v=20261216f"></script>
+<script src="js/store.js?v=20261216f"></script>
+<script src="js/hwp-viewer.js?v=20261216f"></script>
+<script src="js/importer.js?v=20261216f"></script>
+<script src="js/app.js?v=20261216f"></script>
 </body>
 </html>

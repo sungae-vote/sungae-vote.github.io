@@ -5,7 +5,7 @@
 (function () {
   const CFG = window.HUB_CONFIG;
   const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });
 
   const S = {
@@ -22,35 +22,18 @@
   S.emit = (evt) => S.listeners.forEach((fn) => { try { fn(evt); } catch (e) { console.warn(e); } });
   S.on = (fn) => { S.listeners.push(fn); };
 
-  S.role = () => {
-    if (!S.session) return "guest";
-    return (S.profile && S.profile.role) || "guest";
-  };
-  S.status = () => (S.profile ? S.profile.status : "guest");
-  S.isActive = () => !!S.session && S.profile && S.profile.status === "active";
-  S.isStaff = () => ["superadmin", "chair", "vice_chair", "secretary", "treasurer"].includes(S.role());
-  S.isAdmin = () => ["superadmin", "chair"].includes(S.role());
-  S.isSuper = () => S.role() === "superadmin";
-  S.canWriteCategory = (cat) => {
-    if (!S.isActive()) return false;
-    if (!S.isStaff()) return false;
-    if (S.role() === "treasurer" && Number(cat) !== 6) return false;
-    return true;
-  };
-  S.roleLabel = () => (window.HUB_ROLES[S.role()] || window.HUB_ROLES.guest).label;
+  S.role = () => "guest";
+  S.status = () => "active";
+  /* 로그인 없이 누구나 모든 기능을 쓴다 (hub_* · hub-files 공개 정책) */
+  S.isActive = () => true;
+  S.isStaff = () => true;
+  S.isAdmin = () => false;
+  S.isSuper = () => false;
+  S.canWriteCategory = () => true;
+  S.roleLabel = () => "";
 
-  /* ---------------- 인증 ---------------- */
-  S.initAuth = async () => {
-    const { data } = await sb.auth.getSession();
-    S.session = data.session || null;
-    if (S.session) await S.loadProfile();
-    sb.auth.onAuthStateChange(async (evt, session) => {
-      S.session = session || null;
-      if (S.session) await S.loadProfile(); else S.profile = null;
-      S.emit("auth");
-    });
-    return S.session;
-  };
+  /* ---------------- 인증 (로그인 UI 없음 — 세션을 쓰지 않는다) ---------------- */
+  S.initAuth = async () => { S.session = null; S.profile = null; return null; };
 
   S.loadProfile = async () => {
     if (!S.session) { S.profile = null; return null; }
@@ -140,7 +123,7 @@
       if (byCat[cat.id]) return;
       cat.defaultFolders.forEach((name, i) => {
         jobs.push(sb.from("hub_folders").insert({
-          category: cat.id, name, sort_order: i, created_by: S.session.user.id
+          category: cat.id, name, sort_order: i, created_by: S.session ? S.session.user.id : null
         }));
       });
     });
@@ -229,7 +212,7 @@
 
   /* ---------------- 수정 이력 ---------------- */
   S.saveVersion = async (doc, note, force) => {
-    if (!S.isActive()) return null;
+    if (!S.session) return null;
     if (!doc || !doc.id) return null;
     const { data: last } = await sb.from("hub_doc_versions").select("created_at,body_html")
       .eq("doc_id", doc.id).order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -240,7 +223,7 @@
     }
     const { data, error } = await sb.from("hub_doc_versions").insert({
       doc_id: doc.id, title: doc.title, body_html: doc.body_html, meta: doc.meta || {},
-      note: note || "자동 저장", saved_by: S.session.user.id, saved_by_name: (S.profile && S.profile.display_name) || ""
+      note: note || "자동 저장", saved_by: S.session ? S.session.user.id : null, saved_by_name: (S.profile && S.profile.display_name) || ""
     }).select().single();
     if (error) { console.warn("version", error.message); return null; }
     return data;
@@ -287,7 +270,7 @@
     const { path, url } = await S.uploadFile(file, "attachments");
     const { data, error } = await sb.from("hub_attachments").insert({
       doc_id: docId, name: file.name, storage_path: path, mime: file.type || "",
-      size_bytes: file.size, uploaded_by: S.session.user.id,
+      size_bytes: file.size, uploaded_by: S.session ? S.session.user.id : null,
       uploader_name: (S.profile && S.profile.display_name) || ""
     }).select().single();
     if (error) throw error;
@@ -320,7 +303,6 @@
 
   /* 원본 파일을 hub-files 버킷에 저장하고 hub_documents(+hub_attachments)에 기록한다 */
   S.uploadDocFile = async (file, { category, folderId = null, isPublic = false } = {}) => {
-    if (!S.session) throw new Error("로그인이 필요합니다.");
     const ext = (String(file.name || "").split(".").pop() || "bin").toLowerCase();
     const mime = S.mimeOf(ext, file.type || "");
     const path = `docs/${Number(category)}/${U.uid()}.${ext}`;
@@ -331,7 +313,8 @@
     };
     const { data: doc, error } = await sb.from("hub_documents").insert({
       category: Number(category), folder_id: folderId || null, title: file.name || `file.${ext}`,
-      doc_type: "업로드 파일", body_html: "", body_text: "", meta, is_public: !!isPublic
+      doc_type: "업로드 파일", body_html: "", body_text: "", meta, is_public: !!isPublic,
+      author_name: "자치회"
     }).select().single();
     if (error) {
       try { await sb.storage.from(CFG.BUCKET).remove([path]); } catch (e) { console.warn(e); }
@@ -340,8 +323,8 @@
     try {
       const { error: aerr } = await sb.from("hub_attachments").insert({
         doc_id: doc.id, name: file.name || `file.${ext}`, storage_path: path, mime,
-        size_bytes: file.size || 0, uploaded_by: S.session.user.id,
-        uploader_name: (S.profile && S.profile.display_name) || ""
+        size_bytes: file.size || 0, uploaded_by: S.session ? S.session.user.id : null,
+        uploader_name: (S.profile && S.profile.display_name) || "자치회"
       });
       if (aerr) console.warn("attachment", aerr.message);
     } catch (e) { console.warn(e); }
@@ -389,7 +372,7 @@
   S.createInvite = async (email, role, note) => {
     const code = "SG-" + Math.random().toString(36).slice(2, 6).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
     const { data, error } = await sb.from("hub_invites").insert({
-      code, email: email || "", role, note: note || "", created_by: S.session.user.id
+      code, email: email || "", role, note: note || "", created_by: S.session ? S.session.user.id : null
     }).select().single();
     if (error) throw error;
     return data;
