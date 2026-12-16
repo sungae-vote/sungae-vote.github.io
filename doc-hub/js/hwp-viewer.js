@@ -296,8 +296,10 @@
     d.strikeColor = p.length >= o + 4 ? r.u32(o) : 0;
     d.italic = !!(d.flags & 1);
     d.bold = !!(d.flags & 2);
-    d.underline = (d.flags >> 2) & 3;
-    d.strike = !!((d.flags >> 18) & 1);
+    var ut = (d.flags >> 2) & 3;
+    d.underline = ut === 1 ? 1 : (ut === 3 ? 3 : 0);
+    var skFlag = (d.flags >> 18) & 7, skStyle = (d.flags >> 26) & 0xF;
+    d.strike = skFlag !== 0 && skStyle <= 6;
     d.outline = (d.flags >> 8) & 7;
     d.superscript = !!((d.flags >> 15) & 1);
     d.subscript = !!((d.flags >> 16) & 1);
@@ -567,12 +569,13 @@
       var size = cs.baseSize / 100;
       var rel = cs.relSizes[0] || 100;
       if (rel !== 100) size = size * rel / 100;
-      if (cs.ratios[0] && cs.ratios[0] !== 100) style.push("display:inline-block;transform:scaleX(" + (cs.ratios[0] / 100) + ")");
+      if (cs.spacings[0]) style.push("letter-spacing:" + (cs.spacings[0] / 100).toFixed(3) + "em");
       if (size > 0) style.push("font-size:" + size.toFixed(1) + "pt");
       if (cs.bold) style.push("font-weight:700");
       if (cs.italic) style.push("font-style:italic");
       var deco = [];
-      if (cs.underline) deco.push("underline");
+      if (cs.underline === 1) deco.push("underline");
+      else if (cs.underline === 3) deco.push("overline");
       if (cs.strike) deco.push("line-through");
       if (deco.length) style.push("text-decoration:" + deco.join(" "));
       if (cs.textColor && (cs.textColor & 0xFFFFFF) !== 0) style.push("color:" + colorCss(cs.textColor));
@@ -594,9 +597,13 @@
     var align = ["justify", "left", "right", "center", "justify", "justify"][ps ? ps.align : 0] || "justify";
     style.push("text-align:" + align);
     if (ps) {
-      if (ps.marginLeft) style.push("padding-left:" + pt(ps.marginLeft));
-      if (ps.marginRight) style.push("padding-right:" + pt(ps.marginRight));
-      if (ps.indent) style.push("text-indent:" + pt(ps.indent));
+      var ml = ps.marginLeft > 0 ? ps.marginLeft : 0;
+      if (ml) style.push("padding-left:" + pt(ml));
+      if (ps.marginRight > 0) style.push("padding-right:" + pt(ps.marginRight));
+      // 내어쓰기(음수 들여쓰기)는 왼쪽 여백 밖으로 나가지 않게 자릅니다.
+      var ind = ps.indent;
+      if (ind < -ml) ind = -ml;
+      if (ind) style.push("text-indent:" + pt(ind));
       if (ps.marginTop) style.push("margin-top:" + pt(ps.marginTop));
       if (ps.marginBottom) style.push("margin-bottom:" + pt(ps.marginBottom));
       var ls = ps.lineSpacing3 || ps.lineSpacing;
@@ -613,7 +620,7 @@
   };
 
   HwpDoc.prototype._cellStyle = function (cell) {
-    var bf = this.borderFills[cell.borderFillId] || null;
+    var bf = cell.borderFillId > 0 ? (this.borderFills[cell.borderFillId - 1] || null) : null;
     var style = [];
     if (bf) {
       var names = ["left", "right", "top", "bottom"];
