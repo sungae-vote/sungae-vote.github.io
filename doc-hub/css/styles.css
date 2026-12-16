@@ -1,5 +1,5 @@
 /* =============================================================
-   2027 성애원 아동자치회 · 통합 문서관리 시스템 (문서 보관함)
+   2027 성애원 아동자치회 · 문서 보관함
    파일 업로드 · 폴더 정리 · 읽기 전용 미리보기 · 원본 다운로드
    ============================================================= */
 :root {
@@ -530,6 +530,27 @@ a { color: var(--blue); }
 .pv-loading { margin: auto; display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: #4B6385; }
 .pv-loading i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--gray-200); border-top-color: var(--blue); animation: spin .8s linear infinite; display: inline-block; }
 .pv-pdf { flex: 1; width: 100%; min-height: 70vh; border: none; background: #525659; }
+/* PDF 캔버스 미리보기 (PC·모바일 공통) */
+.pv-pdf-view { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #525659; }
+.pv-pdf-bar { display: flex; align-items: center; gap: 10px; padding: 7px 12px; background: #3B4045; color: #E8EEF5; font-size: 11.5px; flex: none; }
+.pv-pdf-count { background: rgba(255, 255, 255, .16); padding: 2px 10px; border-radius: 999px; font-weight: 700; color: #fff; white-space: nowrap; }
+.pv-pdf-note { opacity: .78; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-pdf-scroll { flex: 1; min-height: 0; overflow: auto; padding: 14px 12px 22px; -webkit-overflow-scrolling: touch; }
+.pv-pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.pv-pdf-page { position: relative; line-height: 0; max-width: 100%; background: #fff; box-shadow: 0 6px 22px rgba(0, 0, 0, .35); border-radius: 3px; }
+.pv-pdf-canvas { display: block; max-width: 100%; height: auto; border-radius: 3px; background: #fff; }
+.pv-pdf-badge { position: absolute; right: 8px; bottom: 8px; background: rgba(15, 23, 42, .72); color: #fff; font-size: 10.5px; line-height: 1; padding: 4px 8px; border-radius: 999px; letter-spacing: .2px; }
+.pv-pdf-foot { display: flex; justify-content: center; padding: 14px 0 4px; }
+/* XLSX 시트 탭 + 표 */
+.pv-xlsx { max-width: 980px; margin: 0 auto; }
+.pv-xlsx-tabs { display: flex; gap: 5px; flex-wrap: wrap; margin: 0 0 8px; }
+.pv-xlsx-tab { border: 1px solid #C9D3DF; background: #fff; color: #334155; border-radius: 8px 8px 0 0; padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-xlsx-tab.active { background: #143764; border-color: #143764; color: #fff; }
+.pv-doc-scroll .pv-xlsx-doc { max-width: none; margin: 0; }
+.pv-doc-scroll .pv-xlsx-doc .xlsx-table { font-size: 9.5pt; }
+.preview-doc .doc-table .xlsx-table td { vertical-align: middle; padding: 3pt 5pt; }
+.pv-xlsx-doc .xlsx-more-note { margin: 8pt 0 0; font-size: 9pt; color: #64748B; }
+.pv-doc-scroll .pv-xlsx-doc .xlsx-table td { vertical-align: middle; padding: 3pt 5pt; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pv-image-wrap { flex: 1; display: grid; place-items: center; padding: 18px; overflow: auto; }
 .pv-image { max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; border-radius: 6px; box-shadow: 0 6px 24px rgba(10, 25, 45, .25); }
 .pv-doc-scroll { padding: 18px; overflow: auto; flex: 1; }
@@ -538,6 +559,7 @@ a { color: var(--blue); }
   padding: 34px 40px; box-shadow: 0 4px 18px rgba(10, 25, 45, .14);
   color: #111; font-size: 11pt; line-height: 1.7; min-height: 300px;
 }
+.pv-doc-scroll .preview-doc.pv-xlsx-doc { max-width: 100%; margin: 0; }
 .pv-unsupported {
   margin: auto; background: #fff; border-radius: 14px; padding: 30px 34px; text-align: center;
   max-width: 460px; box-shadow: 0 8px 26px rgba(10, 25, 45, .16); line-height: 1.7;
@@ -570,8 +592,12 @@ a { color: var(--blue); }
 .preview-doc blockquote, .legacy-print blockquote { margin: 8pt 0; padding: 6pt 10pt; border-left: 3px solid #C9D3DF; background: #F7F9FC; }
 .preview-doc hr, .legacy-print hr { border: none; border-top: 1px solid #C9D3DF; margin: 12pt 0; }
 .preview-doc .doc-table, .legacy-print .doc-table { border-collapse: collapse; width: 100%; margin: 8pt 0; table-layout: fixed; }
-.preview-doc .doc-table th, .preview-doc .doc-table td,
+.preview-doc .doc-table th, .preview-doc .doc-table td { border: 1px solid #334155; padding: 4pt 6pt; vertical-align: top; word-break: break-word; }
 .legacy-print .doc-table th, .legacy-print .doc-table td { border: 1px solid #3A4654; padding: 4pt 6pt; vertical-align: top; word-break: break-word; }
+.preview-doc .doc-table .doc-table { margin: 3pt 0; font-size: .96em; }
+.preview-doc .doc-table td > p, .preview-doc .doc-table th > p { margin: 0; }
+.preview-doc .doc-table td > p + p { margin-top: 2pt; }
+.preview-doc .doc-table td table { width: 100%; }
 .preview-doc .doc-table th, .legacy-print .doc-table th { background: #EEF2F7; font-weight: 700; text-align: center; }
 .preview-doc .doc-table.info, .legacy-print .doc-table.info { width: 100%; }
 .preview-doc .doc-table.info th, .legacy-print .doc-table.info th { width: 22%; background: #F5F8FC; text-align: center; }
@@ -824,6 +850,14 @@ body.dragover-file .view-list, body.dragover-file .view-home { box-shadow: inset
   .pv-doc-scroll { padding: 8px; }
   .pv-doc-scroll .preview-doc { padding: 18px 14px; font-size: 10pt; border-radius: 6px; }
   .pv-pdf { min-height: 0; }
+  .pv-pdf-bar { padding: 6px 9px; font-size: 10.5px; gap: 7px; }
+  .pv-pdf-note { display: none; }
+  .pv-pdf-scroll { padding: 8px 6px 16px; }
+  .pv-pdf-pages { gap: 9px; }
+  .pv-pdf-badge { right: 6px; bottom: 6px; font-size: 10px; padding: 3px 7px; }
+  .pv-xlsx-tab { padding: 6px 10px; font-size: 11px; }
+  .pv-doc-scroll .pv-xlsx-doc { padding: 10px 8px; }
+  .pv-doc-scroll .pv-xlsx-doc .xlsx-table { font-size: 8.5pt; }
 
   .modal { width: 100%; max-height: 88vh; }
   .modal-backdrop { padding: 10px; }

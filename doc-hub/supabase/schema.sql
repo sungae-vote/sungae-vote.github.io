@@ -1,5 +1,5 @@
 -- ============================================================================
---  성애원 아동자치회 통합 문서관리 시스템  ·  hub_* 스키마 v1
+--  성애원 아동자치회 문서 보관함  ·  hub_* 스키마 v1
 --  Supabase 프로젝트: doc-manager-cloud (cscpxqyvtdypttyrlfrz, 서울)
 --  · 이 앱 전용 접두사 hub_ 만 사용합니다.
 --  · dm_* / council_documents / vote_* 표와 dm-files / vote-posters 버킷은

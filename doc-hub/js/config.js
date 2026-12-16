@@ -1,5 +1,5 @@
 /* =============================================================
-   성애원 아동자치회 통합 문서관리 시스템 · 설정
+   성애원 아동자치회 문서 보관함 · 설정
    Supabase 프로젝트: doc-manager-cloud (서울 리전)
    - 이 앱 전용 표: hub_* / 버킷: hub-files
    - 아래 publishable 키는 공개되어도 되는 키입니다.
@@ -8,7 +8,7 @@ window.HUB_CONFIG = {
   SUPABASE_URL: "https://cscpxqyvtdypttyrlfrz.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_u7v0ZJnps83muvhT73sfew_En8o6PDY",
   BUCKET: "hub-files",
-  APP_NAME: "성애원 아동자치회 통합 문서관리 시스템",
+  APP_NAME: "성애원 아동자치회 문서 보관함",
   ORG_NAME: "성애원 아동자치회",
   SHEET_DOC_PREFIX: "sungae-hub"
 };

@@ -21,6 +21,7 @@
       expanded: JSON.parse(localStorage.getItem("hub.tree") || '{"c1":true}'),
       previewDoc: null,
       previewUrl: null,
+      previewCleanup: null,
       remoteBannerShown: false
     }
   };
@@ -42,7 +43,7 @@
     etc: ["txt", "md", "markdown", "html", "htm", "zip", "json", "xml", "log"]
   };
   const ICON_OF_KIND = { pdf: "i-pdf", hwp: "i-doc", doc: "i-doc", sheet: "i-table", ppt: "i-doc", img: "i-image", etc: "i-doc" };
-  const PREVIEW_TEXT_EXTS = ["hwpx", "docx", "txt", "md", "markdown", "html", "htm", "csv"];
+  const PREVIEW_TEXT_EXTS = ["hwpx", "docx", "txt", "md", "markdown", "html", "htm", "csv", "xlsx"];
   const PREVIEW_IMAGE_EXTS = EXT_GROUPS.img;
 
   const extOf = (name) => (String(name || "").split(".").pop() || "").toLowerCase();
@@ -1061,6 +1062,7 @@
   };
 
   const closePreview = (opts = {}) => {
+    if (S.previewCleanup) { try { S.previewCleanup(); } catch (e) { /* 무시 */ } S.previewCleanup = null; }
     if (S.previewUrl) { try { URL.revokeObjectURL(S.previewUrl); } catch (e) { /* 무시 */ } S.previewUrl = null; }
     if (opts.keepOverlay) return;
     const ov = $("#previewOverlay");
@@ -1072,7 +1074,7 @@
 
   const unsupportedMsg = (ext) => {
     if (ext === "hwp") return "한글 바이너리(.hwp) 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 한글에서 확인해 주세요.";
-    if (["xls", "xlsx"].includes(ext)) return "엑셀 스프레드시트 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 확인해 주세요.";
+    if (ext === "xls") return "구형 엑셀(.xls) 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 확인해 주세요.";
     if (["ppt", "pptx"].includes(ext)) return "파워포인트 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 확인해 주세요.";
     if (ext === "doc") return "구형 워드(.doc) 파일은 브라우저에서 바로 미리 볼 수 없습니다. 원본을 내려받아 확인해 주세요.";
     if (ext === "zip") return "압축(zip) 파일은 미리보기를 지원하지 않습니다. 원본을 내려받아 압축을 풀어 확인해 주세요.";
@@ -1097,6 +1099,155 @@
     if (b) b.addEventListener("click", () => downloadDoc(doc));
   };
 
+  /* ---------- PDF: pdf.js로 각 쪽을 고해상도 캔버스로 그려 PC·모바일 모두 표·양식 그대로 ---------- */
+  const renderPdfPreview = async (blob, doc, f, body, isCurrent) => {
+    await window.Importer.ensurePdf();
+    const lib = window.pdfjsLib;
+    if (!lib) throw new Error("PDF 뷰어를 불러오지 못했습니다.");
+    lib.GlobalWorkerOptions.workerSrc = new URL("vendor/pdf.worker.min.js", document.baseURI).href;
+    const data = new Uint8Array(await blob.arrayBuffer());
+    const pdf = await lib.getDocument({ data, isEvalSupported: false }).promise;
+    if (!isCurrent()) { try { pdf.destroy(); } catch (e) { /* 무시 */ } return; }
+    const total = pdf.numPages;
+    const STEP = 20;
+    let rendered = 0;
+    let disposed = false;
+    let seq = 0;
+    let activeTask = null;
+    let resizeTimer = null;
+
+    body.innerHTML = `<div class="pv-pdf-view">
+      <div class="pv-pdf-bar">
+        <span class="pv-pdf-count" id="pvPdfCount">1 / ${total}쪽</span>
+        <span class="pv-pdf-note">문서 원본을 그대로 그립니다 · 화면 폭에 자동 맞춤</span>
+      </div>
+      <div class="pv-pdf-scroll" id="pvPdfScroll">
+        <div class="pv-pdf-pages" id="pvPdfPages"></div>
+        <div class="pv-pdf-foot"><button class="btn sm" id="pvPdfMore" hidden></button></div>
+      </div>
+    </div>`;
+    const scrollEl = body.querySelector("#pvPdfScroll");
+    const pagesEl = body.querySelector("#pvPdfPages");
+    const moreEl = body.querySelector("#pvPdfMore");
+    const countEl = body.querySelector("#pvPdfCount");
+
+    const stale = (mySeq) => disposed || mySeq !== seq;
+    const updateMore = () => {
+      if (disposed) return;
+      if (rendered < total) { moreEl.hidden = false; moreEl.disabled = false; moreEl.textContent = `더 보기 (남은 ${total - rendered}쪽)`; }
+      else moreEl.hidden = true;
+    };
+    const drawRange = async (from, to, mySeq) => {
+      for (let n = from; n <= to; n++) {
+        if (stale(mySeq)) return;
+        const page = await pdf.getPage(n);
+        if (stale(mySeq)) return;
+        const hostW = Math.max(260, scrollEl.clientWidth || body.clientWidth || 800);
+        const cssW = Math.max(220, Math.min(hostW - 24, 980));
+        const base = page.getViewport({ scale: 1 });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const vp = page.getViewport({ scale: (cssW / base.width) * dpr });
+        const wrap = document.createElement("div");
+        wrap.className = "pv-pdf-page";
+        wrap.dataset.page = String(n);
+        const canvas = document.createElement("canvas");
+        canvas.className = "pv-pdf-canvas";
+        canvas.width = Math.max(1, Math.floor(vp.width));
+        canvas.height = Math.max(1, Math.floor(vp.height));
+        canvas.style.width = Math.floor(cssW) + "px";
+        canvas.setAttribute("aria-label", `${n} / ${total}쪽`);
+        const badge = document.createElement("span");
+        badge.className = "pv-pdf-badge";
+        badge.textContent = `${n} / ${total}`;
+        wrap.appendChild(canvas);
+        wrap.appendChild(badge);
+        pagesEl.appendChild(wrap);
+        const ctx = canvas.getContext("2d", { alpha: false });
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        activeTask = page.render({ canvasContext: ctx, viewport: vp });
+        try { await activeTask.promise; }
+        catch (err) {
+          activeTask = null;
+          if (err && (err.name === "RenderingCancelledException" || /cancel/i.test(String(err.message || "")))) return;
+          throw err;
+        }
+        activeTask = null;
+        if (stale(mySeq)) return;
+        rendered = n;
+        countEl.textContent = `${Math.min(n, total)} / ${total}쪽`;
+      }
+      updateMore();
+    };
+    const startFromTop = async () => {
+      seq++;
+      const mySeq = seq;
+      if (activeTask) { try { activeTask.cancel(); } catch (e) { /* 무시 */ } activeTask = null; }
+      pagesEl.innerHTML = "";
+      rendered = 0;
+      countEl.textContent = `1 / ${total}쪽`;
+      moreEl.hidden = true;
+      await drawRange(1, Math.min(STEP, total), mySeq);
+    };
+    const onResize = () => {
+      if (disposed) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { if (!disposed) startFromTop().catch((e) => console.warn("pdf resize", e)); }, 220);
+    };
+    const onMore = () => {
+      if (disposed) return;
+      moreEl.disabled = true;
+      const mySeq = seq;
+      drawRange(rendered + 1, Math.min(rendered + STEP, total), mySeq).catch((e) => { console.warn("pdf more", e); if (!disposed) moreEl.disabled = false; });
+    };
+    moreEl.addEventListener("click", onMore);
+    window.addEventListener("resize", onResize);
+    S.previewCleanup = () => {
+      disposed = true;
+      seq++;
+      clearTimeout(resizeTimer);
+      window.removeEventListener("resize", onResize);
+      if (activeTask) { try { activeTask.cancel(); } catch (e) { /* 무시 */ } activeTask = null; }
+      try { pdf.destroy(); } catch (e) { /* 무시 */ }
+    };
+    await startFromTop();
+  };
+
+  /* ---------- XLSX: 시트 탭 전환 + 표 미리보기 ---------- */
+  const renderXlsxPreview = async (doc, f, body, isCurrent) => {
+    const blob = await store.downloadBlob(f.path);
+    if (!isCurrent()) return;
+    const res = await window.Importer.parseXlsx(await blob.arrayBuffer());
+    if (!isCurrent()) return;
+    const sheets = (res && res.sheets) || [];
+    if (!sheets.length) throw new Error("엑셀 문서에서 표시할 시트를 찾지 못했습니다.");
+    body.innerHTML = `<div class="pv-doc-scroll"><div class="pv-xlsx">
+      <div class="pv-xlsx-tabs" role="tablist" aria-label="엑셀 시트"></div>
+      <div class="preview-doc pv-xlsx-doc" id="pvXlsxSheet"></div>
+    </div></div>`;
+    const scroller = body.querySelector(".pv-doc-scroll");
+    const tabsEl = body.querySelector(".pv-xlsx-tabs");
+    const sheetEl = body.querySelector("#pvXlsxSheet");
+    tabsEl.innerHTML = sheets.map((s, i) =>
+      `<button type="button" class="pv-xlsx-tab${i === 0 ? " active" : ""}" data-sheet="${i}" role="tab" aria-selected="${i === 0 ? "true" : "false"}">${U.esc(s.name || ("시트 " + (i + 1)))}</button>`).join("");
+    const show = (i) => {
+      const idx = Math.max(0, Math.min(sheets.length - 1, Number(i) || 0));
+      tabsEl.querySelectorAll("button[data-sheet]").forEach((b) => {
+        const on = Number(b.dataset.sheet) === idx;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      sheetEl.innerHTML = sheets[idx].html || "<p><br></p>";
+      if (scroller) scroller.scrollTop = 0;
+    };
+    tabsEl.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-sheet]");
+      if (!b || !tabsEl.contains(b)) return;
+      show(Number(b.dataset.sheet));
+    });
+    show(0);
+  };
+
   const renderPreviewBody = async (doc, f) => {
     const body = $("#previewBody");
     const isCurrent = () => S.previewDoc && S.previewDoc.id === doc.id;
@@ -1108,9 +1259,7 @@
       if (f.ext === "pdf") {
         const blob = await store.downloadBlob(f.path);
         if (!isCurrent()) return;
-        const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
-        S.previewUrl = url;
-        body.innerHTML = `<iframe class="pv-pdf" src="${U.attr(url)}" title="${U.attr(f.name)} PDF 미리보기"></iframe>`;
+        await renderPdfPreview(blob, doc, f, body, isCurrent);
         return;
       }
       if (PREVIEW_IMAGE_EXTS.includes(f.ext)) {
@@ -1118,6 +1267,11 @@
         body.innerHTML = `<div class="pv-image-wrap"><img class="pv-image" src="${U.attr(url)}" alt="${U.attr(f.name)}"></div>`;
         const img = body.querySelector("img");
         if (img) img.addEventListener("error", () => { if (isCurrent()) showUnsupported(doc, f, "이미지를 불러오지 못했습니다. 원본을 내려받아 확인해 주세요."); });
+        return;
+      }
+      if (f.ext === "xlsx") {
+        await renderXlsxPreview(doc, f, body, isCurrent);
+        if (!isCurrent()) return;
         return;
       }
       if (PREVIEW_TEXT_EXTS.includes(f.ext)) {
@@ -1423,7 +1577,7 @@ img{max-width:100%}
       <div class="row gap"><input class="input" id="stName" value="${U.attr((store.profile && store.profile.display_name) || "")}" ${store.session ? "" : "disabled"}>
       <button class="btn sm" id="stSaveName" ${store.session ? "" : "disabled"}>저장</button></div>
       <h4 class="settings-h">앱 정보</h4>
-      <p class="hint">${U.esc(CFG.APP_NAME)} · 문서 보관함<br>파일 저장소: Supabase hub-files · 문서 기록: hub_* 표<br>현재 역할: ${store.isActive() ? store.roleLabel() : (store.session ? "승인 대기" : "게스트")}</p>`;
+      <p class="hint">${U.esc(CFG.APP_NAME)}<br>파일 저장소: Supabase hub-files · 문서 기록: hub_* 표<br>현재 역할: ${store.isActive() ? store.roleLabel() : (store.session ? "승인 대기" : "게스트")}</p>`;
     U.modal({
       title: "설정", body, buttons: [{ label: "닫기", value: "close" }],
       onMount: (b) => {
