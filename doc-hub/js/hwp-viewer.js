@@ -43,7 +43,9 @@
   }
   Cfb.prototype.sector = function (sid) {
     var off = 512 + sid * this.secSize;
-    return new Uint8Array(this.u8.buffer, this.u8.byteOffset + off, this.secSize);
+    var start = this.u8.byteOffset + off;
+    var avail = Math.max(0, Math.min(this.secSize, this.u8.buffer.byteLength - start));
+    return new Uint8Array(this.u8.buffer, start, avail);   // 파일 끝을 넘는 섹터는 있는 만큼만
   };
   Cfb.prototype._fatSectorIds = function () {
     var ids = [], i, sid;
