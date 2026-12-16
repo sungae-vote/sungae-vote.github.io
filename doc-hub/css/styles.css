@@ -660,9 +660,11 @@ a { color: var(--blue); }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-vert,
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-signh,
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-th,
-:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt tbody > tr:first-child > td.mnt-lab:not(.mnt-vert):not([rowspan]) {
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt.mnt-head tbody > tr:first-child > td.mnt-lab:not(.mnt-vert) {
   background: #fff;
 }
+/* 예전에 저장된 회의록 문서의 결재표 머리글도 흰색으로 (제목 칸이 있는 표에 한함) */
+:is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt:has(.mnt-title) tbody > tr:first-child > td.mnt-lab:not(.mnt-vert) { background: #fff; }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .c { text-align: center; }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-sm { font-size: 8.5pt; padding: 2pt 1pt; white-space: nowrap; letter-spacing: -.3px; }
 :is(.page-inner, .print-page, .doc-body-measure) .doc-table.mnt .mnt-title {
