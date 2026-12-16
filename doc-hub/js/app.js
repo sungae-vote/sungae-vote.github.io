@@ -1224,6 +1224,14 @@
       throw new Error("문서 본문을 읽지 못했습니다");
     }
     body.innerHTML = `<div class="pv-doc-scroll"><div class="preview-doc hwp-doc">${res.html}</div></div>`;
+    const scroller = body.querySelector(".pv-doc-scroll");
+    const wide = Array.from(body.querySelectorAll(".hwp-doc .hwp-tbl-wrap")).some((w) => w.scrollWidth - w.clientWidth > 4);
+    if (wide && scroller) {
+      const note = document.createElement("p");
+      note.className = "hwp-side-note";
+      note.textContent = "표가 화면보다 넓습니다. 표를 좌우로 넘겨서 볼 수 있어요.";
+      scroller.insertBefore(note, scroller.firstChild);
+    }
   };
 
   /* ---------- 구형 엑셀(.xls): SheetJS를 그때만 불러와 시트 표로 ---------- */

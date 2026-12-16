@@ -565,6 +565,7 @@ a { color: var(--blue); }
 .preview-doc.hwp-doc p { margin: 0; }
 .preview-doc.hwp-doc .doc-table.hwp-table { border-collapse: collapse; margin: 5pt 0; width: 100%; table-layout: fixed; }
 .preview-doc.hwp-doc .hwp-tbl-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.hwp-side-note { max-width: 840px; margin: 0 auto 8px; font-size: 11px; color: #64748B; text-align: right; }
 .preview-doc.hwp-doc .hwp-tbl-wrap + .hwp-tbl-wrap { margin-top: 4pt; }
 .preview-doc.hwp-doc .doc-table.hwp-table td { word-break: break-word; overflow-wrap: anywhere; line-height: 1.35; }
 .preview-doc.hwp-doc .doc-table.hwp-table td > p { margin: 0; }
