@@ -569,7 +569,9 @@
       var size = cs.baseSize / 100;
       var rel = cs.relSizes[0] || 100;
       if (rel !== 100) size = size * rel / 100;
-      if (cs.spacings[0]) style.push("letter-spacing:" + (cs.spacings[0] / 100).toFixed(3) + "em");
+      // 자간(%)은 값이 크면 글자가 겹쳐 보여서, 아주 약한 값만 반영합니다.
+      var lsSp = cs.spacings[0] || 0;
+      if (lsSp && Math.abs(lsSp) <= 3) style.push("letter-spacing:" + (lsSp / 100).toFixed(3) + "em");
       if (size > 0) style.push("font-size:" + size.toFixed(1) + "pt");
       if (cs.bold) style.push("font-weight:700");
       if (cs.italic) style.push("font-style:italic");
@@ -606,9 +608,10 @@
       if (ind) style.push("text-indent:" + pt(ind));
       if (ps.marginTop) style.push("margin-top:" + pt(ps.marginTop));
       if (ps.marginBottom) style.push("margin-bottom:" + pt(ps.marginBottom));
+      // 한글의 줄 간격(%)을 그대로 쓰면 글꼴에 따라 줄이 겹쳐 보여서 최소 1.55줄을 보장합니다.
       var ls = ps.lineSpacing3 || ps.lineSpacing;
-      if (ps.lineSpacingType === 0 && ls > 0 && ls !== 100) style.push("line-height:" + (ls / 100).toFixed(2));
-      else if (ps.lineSpacingType === 1 && ls > 0) style.push("line-height:" + pt(ls));
+      if (ps.lineSpacingType === 1 && ls > 0) style.push("line-height:max(1.55em," + pt(ls) + ")");
+      else if (ls > 0) style.push("line-height:" + Math.max(1.55, ls / 100).toFixed(2));
     }
     var inner = "";
     for (var i = 0; i < node.runs.length; i++) inner += this._runHtml(node.runs[i]);
