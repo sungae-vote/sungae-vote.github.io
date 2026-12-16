@@ -151,7 +151,7 @@
   };
 
   /* ---------------- 문서 ---------------- */
-  const INDEX_COLS = "id,title,category,folder_id,doc_type,is_public,status,approval_step,author_name,updated_at,created_at,deleted_at";
+  const INDEX_COLS = "id,title,category,folder_id,doc_type,is_public,status,approval_step,author_name,updated_at,created_at,deleted_at,meta";
 
   S.loadDocIndex = async () => {
     let q = sb.from("hub_documents").select(INDEX_COLS).is("deleted_at", null).order("updated_at", { ascending: false }).limit(2000);
@@ -301,6 +301,74 @@
   };
 
   S.fileUrl = (path) => sb.storage.from(CFG.BUCKET).getPublicUrl(path).data.publicUrl;
+
+  /* ---------------- 문서 저장소 (파일 업로드 · 원본 보관) ---------------- */
+  const MIME_BY_EXT = {
+    pdf: "application/pdf", hwp: "application/x-hwp", hwpx: "application/hwp+zip",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ppt: "application/vnd.ms-powerpoint",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
+    gif: "image/gif", bmp: "image/bmp", svg: "image/svg+xml", heic: "image/heic",
+    txt: "text/plain", csv: "text/csv", md: "text/markdown", html: "text/html", htm: "text/html",
+    json: "application/json", zip: "application/zip"
+  };
+  S.mimeOf = (ext, given) => given || MIME_BY_EXT[String(ext || "").toLowerCase()] || "application/octet-stream";
+
+  /* 원본 파일을 hub-files 버킷에 저장하고 hub_documents(+hub_attachments)에 기록한다 */
+  S.uploadDocFile = async (file, { category, folderId = null, isPublic = false } = {}) => {
+    if (!S.session) throw new Error("로그인이 필요합니다.");
+    const ext = (String(file.name || "").split(".").pop() || "bin").toLowerCase();
+    const mime = S.mimeOf(ext, file.type || "");
+    const path = `docs/${Number(category)}/${U.uid()}.${ext}`;
+    const up = await sb.storage.from(CFG.BUCKET).upload(path, file, { upsert: false, contentType: mime });
+    if (up.error) throw up.error;
+    const meta = {
+      file: { name: file.name || `file.${ext}`, ext, mime, size: file.size || 0, path }
+    };
+    const { data: doc, error } = await sb.from("hub_documents").insert({
+      category: Number(category), folder_id: folderId || null, title: file.name || `file.${ext}`,
+      doc_type: "업로드 파일", body_html: "", body_text: "", meta, is_public: !!isPublic
+    }).select().single();
+    if (error) {
+      try { await sb.storage.from(CFG.BUCKET).remove([path]); } catch (e) { console.warn(e); }
+      throw error;
+    }
+    try {
+      const { error: aerr } = await sb.from("hub_attachments").insert({
+        doc_id: doc.id, name: file.name || `file.${ext}`, storage_path: path, mime,
+        size_bytes: file.size || 0, uploaded_by: S.session.user.id,
+        uploader_name: (S.profile && S.profile.display_name) || ""
+      });
+      if (aerr) console.warn("attachment", aerr.message);
+    } catch (e) { console.warn(e); }
+    return doc;
+  };
+
+  /* Storage에서 원본 파일을 내려받아 Blob으로 돌려준다 */
+  S.downloadBlob = async (path) => {
+    const { data, error } = await sb.storage.from(CFG.BUCKET).download(path);
+    if (error) throw error;
+    return data;
+  };
+
+  S.removeStoragePaths = async (paths) => {
+    const list = Array.from(new Set((paths || []).filter(Boolean)));
+    if (!list.length) return;
+    const { error } = await sb.storage.from(CFG.BUCKET).remove(list);
+    if (error) throw error;
+  };
+
+  S.updateAttachmentName = async (docId, name) => {
+    try { await sb.from("hub_attachments").update({ name }).eq("doc_id", docId); } catch (e) { console.warn(e); }
+  };
+
+  S.deleteAttachmentRows = async (docId) => {
+    try { await sb.from("hub_attachments").delete().eq("doc_id", docId); } catch (e) { console.warn(e); }
+  };
 
   /* ---------------- 구성원 관리 ---------------- */
   S.listProfiles = async () => {

@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>2027 성애원 아동자치회 · 통합 문서관리 시스템</title>
-<meta name="description" content="성애원 아동자치회 문서 분류·작성·통합관리 시스템">
+<meta name="description" content="성애원 아동자치회 문서 보관함 — 파일 업로드·폴더 정리·미리보기·다운로드">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=20261216b">
+<link rel="stylesheet" href="css/styles.css?v=20261216c">
 </head>
 <body>
 <svg class="icon-sprite" aria-hidden="true">
@@ -29,44 +29,20 @@
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
   <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3 7h6l2 2h9v3"/><path d="M3 19V7"/><path d="M3 19l2.6-7.5H22L19.4 19H3Z"/></symbol>
   <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></symbol>
-  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></symbol>
   <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V3h10v5"/><path d="M5 8h14v8H5z"/><path d="M7 14h10v7H7z"/></symbol>
   <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h4"/></symbol>
   <symbol id="i-table" viewBox="0 0 24 24"><path d="M3 5h18v14H3z"/><path d="M3 10h18M3 15h18M9 5v14M15 5v14"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><path d="M3 5h18v14H3z"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 18 5-5 3.5 3.5L16 13l4 4"/></symbol>
-  <symbol id="i-bold" viewBox="0 0 24 24"><path d="M7 4h6a4 4 0 0 1 0 8H7z"/><path d="M7 12h7a4 4 0 0 1 0 8H7z"/></symbol>
-  <symbol id="i-italic" viewBox="0 0 24 24"><path d="M10 4h7M7 20h7M14 4l-4 16"/></symbol>
-  <symbol id="i-underline" viewBox="0 0 24 24"><path d="M7 4v7a5 5 0 0 0 10 0V4"/><path d="M5 20h14"/></symbol>
-  <symbol id="i-strike" viewBox="0 0 24 24"><path d="M4 12h16"/><path d="M16.5 7.5C15.8 5.6 14 4.5 12 4.5 9.5 4.5 7.5 6 7.5 8.2c0 1.4.8 2.4 2 3"/><path d="M7.5 16.5c.7 1.9 2.5 3 4.5 3 2.5 0 4.5-1.5 4.5-3.7 0-1.3-.6-2.2-1.6-2.8"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9z"/><path d="M4 15V4h11"/></symbol>
-  <symbol id="i-paste" viewBox="0 0 24 24"><path d="M9 4h6v3H9z"/><path d="M8 5H5v16h14V5h-3"/><path d="M9 12h6M9 16h6"/></symbol>
-  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.3 15.8 17 3M15.7 15.8 7 3"/></symbol>
-  <symbol id="i-painter" viewBox="0 0 24 24"><path d="M4 4h11v7H4z"/><path d="M15 7h4v5h-8v3"/><path d="M11 15h2v6h-2z"/></symbol>
-  <symbol id="i-color" viewBox="0 0 24 24"><path d="M6 14.5 12 4l6 10.5c-1.6 1.7-3.6 2.5-6 2.5s-4.4-.8-6-2.5Z"/><path d="M4 21h16"/></symbol>
-  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="m4 15 8.5-8.5a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3L12 20H7.5L4 16.5Z"/><path d="M8 11l7 7"/><path d="M10 20h10"/></symbol>
-  <symbol id="i-align-left" viewBox="0 0 24 24"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></symbol>
-  <symbol id="i-align-center" viewBox="0 0 24 24"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></symbol>
-  <symbol id="i-align-right" viewBox="0 0 24 24"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></symbol>
-  <symbol id="i-align-justify" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></symbol>
-  <symbol id="i-linespace" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><path d="M19 3v4M17 5h4M19 17v4M17 19h4"/></symbol>
-  <symbol id="i-bullet" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></symbol>
-  <symbol id="i-number" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 5h1.5v4M3.5 15.2c0-.8.6-1.2 1.3-1.2.8 0 1.2.5 1.2 1.1 0 1.2-2.5 1.4-2.5 3.1h2.7"/></symbol>
-  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1.5 1.5"/><path d="M14 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1.5-1.5"/></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9H4z"/><path d="M9.5 20v-5h5v5"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 6h16v14H4z"/><path d="M8 3v5M16 3v5M4 11h16"/></symbol>
   <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M8 4H5v17h14V4h-3"/><path d="M9 2h6v4H9z"/><path d="M8.5 12.5 10 14l3-3M8.5 18H16"/></symbol>
   <symbol id="i-ballot" viewBox="0 0 24 24"><path d="M4 10h16v11H4z"/><path d="M2 10 5 4h14l3 6"/><path d="m9 15 2 2 4-4"/></symbol>
   <symbol id="i-briefcase" viewBox="0 0 24 24"><path d="M3 8h18v12H3z"/><path d="M9 8V5h6v3M3 13h18"/></symbol>
   <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 5h18v4H3z"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/></symbol>
-  <symbol id="i-handover" viewBox="0 0 24 24"><path d="M4 8h11l-3-3M20 16H9l3 3"/></symbol>
-  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5 4.8 13.4a4.6 4.6 0 0 1 6.5-6.5l.7.7.7-.7a4.6 4.6 0 0 1 6.5 6.5Z"/></symbol>
-  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M18.5 15.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9Z"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
-  <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.2 4.5v15"/><path d="m16 9.6-2 2.4 2 2.4"/></symbol>
-  <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M9.2 4.5v15"/><path d="m13.2 9.6 2 2.4-2 2.4"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11 11 20a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-4.5"/></symbol>
@@ -77,12 +53,10 @@
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M8 8l4-4 4 4"/><path d="M4 15v5h16v-5"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M8 12l4 4 4-4"/><path d="M4 19h16"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
-  <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5M11 8v6M8 11h6"/></symbol>
-  <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5M8 11h6"/></symbol>
-  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></symbol>
-  <symbol id="i-building" viewBox="0 0 120 64"><path d="M18 60V26l26-14 26 14v34"/><path d="M70 60V34h30v26"/><path d="M10 60h100"/><path d="M28 34h6v8h-6zM40 34h6v8h-6zM52 34h6v8h-6zM28 46h6v8h-6zM52 46h6v8h-6z"/><path d="M40 54v6M80 42h4v4h-4zM88 42h4v4h-4zM80 52h4v4h-4zM88 52h4v4h-4z"/><path d="M44 60V20l12-8 12 8"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19.5 8.5l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></symbol>
 </svg>
 
 <div class="app" id="app">
@@ -91,22 +65,17 @@
     <button class="brand" id="btnBrand" title="홈으로">
       <span class="brand-text">
         <strong><span class="brand-year">2027</span> 성애원 아동자치회</strong>
-        <span>통합 문서관리 시스템</span>
+        <span>통합 문서관리 시스템 · 문서 보관함</span>
       </span>
     </button>
     <div class="top-actions">
       <div class="top-quick">
         <button class="tq" id="btnHome" title="홈" aria-label="홈"><svg class="ic"><use href="#i-home"/></svg><span>홈</span></button>
-        <button class="tq" id="btnArchive" title="자료실" aria-label="자료실"><svg class="ic"><use href="#i-archive"/></svg><span>자료실</span></button>
-        <button class="tq" id="btnServices" title="자치회 서식 목록" aria-label="자치회 서식 목록" aria-haspopup="true" aria-expanded="false"><svg class="ic"><use href="#i-menu"/></svg><span>서식</span></button>
       </div>
       <label class="year-filter" title="연도로 문서 보기">
         <svg class="ic"><use href="#i-calendar"/></svg>
         <select id="yearFilter">
           <option value="all">전체 연도</option>
-          <option value="2026">2026년</option>
-          <option value="2027">2027년</option>
-          <option value="2028">2028년</option>
         </select>
       </label>
       <div class="profile" id="profile">
@@ -127,41 +96,33 @@
         </div>
       </div>
       <button class="btn navy" id="btnLogout"><svg class="ic"><use href="#i-logout"/></svg><span>로그아웃</span></button>
-      <button class="btn ai-toggle" id="btnAiToggle"><svg class="ic"><use href="#i-sparkle"/></svg><span>AI 도우미</span></button>
-      <div class="service-menu" id="serviceMenu" hidden>
-        <div class="sm-head">
-          <span>자치회 서식 목록</span>
-          <button class="sm-close" id="btnServiceClose" aria-label="닫기"><svg class="ic"><use href="#i-x"/></svg></button>
-        </div>
-        <nav class="side-menu" id="sideMenu" aria-label="자치회 서식 목록"></nav>
-      </div>
+      <button class="btn primary top-upload" id="btnTopUpload"><svg class="ic"><use href="#i-upload"/></svg><span>문서 올리기</span></button>
     </div>
   </header>
 
   <div class="shell">
-    <!-- ===================== 두 번째 패널: 문서 분류 ===================== -->
+    <!-- ===================== 왼쪽: 문서 분류 트리 ===================== -->
     <aside class="explorer" id="explorer">
       <div class="explorer-main" id="explorerMain">
         <div class="explorer-head">
           <h2><svg class="ic"><use href="#i-folder-open"/></svg>문서 분류</h2>
           <div class="exp-actions">
             <button class="mini icon-only" id="btnAddRootFolder" title="분류 폴더 추가"><svg class="ic"><use href="#i-plus"/></svg></button>
-            <button class="mini icon-only" id="btnExplorerCollapse" title="분류 패널 접기(A4 넓게 보기)" aria-label="분류 패널 접기"><svg class="ic"><use href="#i-chevron-left"/></svg></button>
+            <button class="mini icon-only" id="btnExplorerCollapse" title="분류 패널 접기" aria-label="분류 패널 접기"><svg class="ic"><use href="#i-chevron-left"/></svg></button>
           </div>
         </div>
         <div class="menu-search">
           <svg class="ic"><use href="#i-search"/></svg>
-          <input id="globalSearch" type="text" placeholder="문서를 검색해보세요..." autocomplete="off">
+          <input id="globalSearch" type="text" placeholder="문서 이름으로 검색해보세요..." autocomplete="off">
           <button id="btnSearchClear" class="mini" hidden>지우기</button>
         </div>
         <div class="explorer-scroll" id="menuScroll">
           <nav id="categoryTree" class="cat-tree"></nav>
         </div>
-        <div id="searchPanel" class="search-panel" hidden></div>
       </div>
       <div class="recent-card">
         <div class="recent-head">
-          <span><svg class="ic"><use href="#i-clock"/></svg>최근 문서</span>
+          <span><svg class="ic"><use href="#i-clock"/></svg>최근 올린 문서</span>
           <button id="btnRecentMore">더보기 <svg class="ic"><use href="#i-chevron-right"/></svg></button>
         </div>
         <div id="recentList" class="recent-list"></div>
@@ -176,144 +137,37 @@
     <main class="main" id="main">
       <!-- 홈 대시보드 -->
       <section class="view view-home" id="viewHome" hidden></section>
-
-      <!-- 메뉴별 허브 / 목록 -->
-      <section class="view view-hub" id="viewHub" hidden></section>
-
-      <!-- 문서 작업 화면 -->
-      <section class="view view-doc" id="viewDoc">
-        <div class="doc-actionbar">
-          <div class="ab-left">
-            <button class="abtn primary" id="btnNewDoc"><svg class="ic"><use href="#i-plus"/></svg><span>새 문서</span></button>
-            <button class="abtn" id="btnOpen"><svg class="ic"><use href="#i-folder-open"/></svg><span>열기</span></button>
-            <button class="abtn" id="btnSave"><svg class="ic"><use href="#i-save"/></svg><span>저장</span></button>
-            <button class="abtn" id="btnSaveAs"><svg class="ic"><use href="#i-download"/></svg><span>다른 이름으로 저장</span></button>
-            <span class="ab-sep"></span>
-            <button class="abtn pdf" id="btnPdf"><svg class="ic"><use href="#i-pdf"/></svg><span>PDF 출력</span></button>
-            <button class="abtn" id="btnPrint"><svg class="ic"><use href="#i-print"/></svg><span>인쇄</span></button>
-          </div>
-          <div class="ab-right">
-            <span id="saveState" class="save-state"></span>
-          </div>
-        </div>
-
-        <div class="doc-titlebar">
-          <span class="doc-tab"><svg class="ic"><use href="#i-doc"/></svg></span>
-          <input id="docTitle" class="doc-title" type="text" placeholder="문서 제목을 입력하세요" autocomplete="off">
-          <span id="badgePublic" class="badge badge-public" hidden>공개</span>
-        </div>
-
-        <div class="ribbon">
-          <div class="ribbon-tabs" id="ribbonTabs" role="tablist"></div>
-          <div class="ribbon-tools" id="ribbonTools"></div>
-        </div>
-
-        <div class="docmeta">
-          <span id="metaCategory" class="meta-chip">분류</span>
-          <button id="btnMetaFolder" class="meta-chip chip-btn">폴더 없음</button>
-          <label class="switch" title="게시용 공개 문서로 표시">
-            <input type="checkbox" id="chkPublic">
-            <span>공개</span>
-          </label>
-          <span class="spacer"></span>
-          <span id="metaDates" class="meta-dates"></span>
-          <button id="btnAttachPanel" class="meta-chip chip-btn">첨부 <b id="attachCount">0</b></button>
-          <button id="btnHistoryPanel" class="meta-chip chip-btn">수정 이력</button>
-          <button id="btnLedgerPanel" class="meta-chip chip-btn" hidden>통장 장부</button>
-          <button id="btnRevision" class="meta-chip chip-btn" hidden>개정 정보</button>
-          <button id="btnPublishCopy" class="meta-chip chip-btn" hidden>게시용 복제</button>
-          <button id="btnImportLocal" class="meta-chip chip-btn" title="내 기기 파일 불러오기"><svg class="ic"><use href="#i-upload"/></svg>파일 불러오기</button>
-        </div>
-
-        <div class="editor-stage" id="editorStage">
-          <div class="page-wrap" id="pageWrap">
-            <div class="a4-page" id="a4page">
-              <div class="page-head" id="pageHead"></div>
-              <div class="page-inner" id="docBody" contenteditable="true" spellcheck="false"></div>
-              <div class="page-foot" id="pageFoot"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="statusbar">
-          <span class="st-item" id="statusPages">페이지 1 / 1</span>
-          <span class="st-sep"></span>
-          <span class="st-item" id="statusChars">단어 수 : 0</span>
-          <span class="spacer"></span>
-          <span class="st-item" id="statusDocInfo"></span>
-          <button class="st-btn with-label" id="btnFitWidth" title="A4 용지를 화면 폭에 딱 맞춤" aria-pressed="true">
-            <svg class="ic"><use href="#i-expand"/></svg><span>화면 맞춤</span>
-          </button>
-          <button class="st-btn" id="btnZoomOut" aria-label="축소"><svg class="ic"><use href="#i-zoom-out"/></svg></button>
-          <input type="range" id="zoomSlider" class="zoom-slider" min="30" max="150" step="1" value="100" aria-label="확대 비율">
-          <button class="st-btn" id="btnZoomIn" aria-label="확대"><svg class="ic"><use href="#i-zoom-in"/></svg></button>
-          <span class="zoom-val" id="statusZoom">100%</span>
-          <button class="st-btn" id="btnFullscreen" aria-label="전체화면"><svg class="ic"><use href="#i-expand"/></svg></button>
-        </div>
-      </section>
+      <!-- 폴더별 문서 목록 / 검색 결과 -->
+      <section class="view view-list" id="viewList"></section>
     </main>
   </div>
 
-  <!-- ===================== AI 도우미 드로어 ===================== -->
-  <aside class="ai-drawer" id="aiDrawer" aria-hidden="true">
-    <div class="ai-drawer-head">
-      <h2><svg class="ic"><use href="#i-sparkle"/></svg>AI 문서 작성 도우미 <span id="aiEngine" class="pill">내장 엔진</span></h2>
-      <button class="icon-btn" id="aiDrawerClose" aria-label="닫기"><svg class="ic"><use href="#i-x"/></svg></button>
-    </div>
-    <div class="ai-scroll">
-      <div id="aiTools" class="ai-tools"></div>
-      <div class="ai-fields">
-        <button id="btnAiFieldsToggle" class="ai-fields-head" aria-expanded="true">
-          <span>문서 정보 <em>제목·일시·장소·참석자·안건</em></span>
-          <span class="caret">▾</span>
-        </button>
-        <div id="aiFieldsBody" class="ai-fields-body"></div>
-      </div>
-      <div class="ai-input">
-        <label for="aiInstruction">지시 사항</label>
-        <textarea id="aiInstruction" rows="3" placeholder="예) 12월 임시회의 회의록 초안을 만들어 줘. 안건은 겨울 프로그램 준비와 회비 사용 계획."></textarea>
-        <div class="ai-input-actions">
-          <button id="btnAiRun" class="btn primary"><svg class="ic"><use href="#i-check"/></svg>실행</button>
-          <button id="btnAiClear" class="btn">지우기</button>
-        </div>
-      </div>
-      <div class="ai-output-head">
-        <span>결과</span>
-        <span id="aiStatus" class="pill muted">대기</span>
-      </div>
-      <div class="ai-output" id="aiOutput">
-        <div class="ai-empty">
-          위 9개 기능 중 하나를 누르거나 지시를 적고 <b>실행</b>을 누르세요.<br>
-          외부 AI 서버 없이 이 브라우저에서 바로 한국어 문서를 만듭니다.
-        </div>
-      </div>
-      <div class="ai-result-actions" id="aiResultActions" hidden>
-        <button class="btn" data-ai-apply="insert">커서에 삽입</button>
-        <button class="btn" data-ai-apply="replace">본문 전체 교체</button>
-        <button class="btn" data-ai-apply="newdoc">새 문서로</button>
-        <button class="btn" data-ai-apply="copy">복사</button>
-      </div>
-    </div>
-  </aside>
-  <div class="ai-backdrop" id="aiBackdrop" hidden></div>
-
   <!-- ===================== 모바일 하단 탭 ===================== -->
   <nav class="mobile-tabs" id="mobileTabs">
-    <button data-tab="menu"><svg class="ic"><use href="#i-menu"/></svg><span>메뉴</span></button>
     <button data-tab="explorer"><svg class="ic"><use href="#i-folder-open"/></svg><span>문서 분류</span></button>
     <button data-tab="doc" class="active"><svg class="ic"><use href="#i-doc"/></svg><span>문서</span></button>
+    <button data-tab="upload"><svg class="ic"><use href="#i-upload"/></svg><span>올리기</span></button>
   </nav>
 </div>
 
-<!-- ===================== 공용 드로어 ===================== -->
-<div class="drawer" id="drawer" hidden>
-  <div class="drawer-head">
-    <h3 id="drawerTitle">패널</h3>
-    <button id="drawerClose" class="icon-btn" aria-label="닫기"><svg class="ic"><use href="#i-x"/></svg></button>
+<!-- ===================== 미리보기 (읽기 전용) ===================== -->
+<div class="preview-overlay" id="previewOverlay" hidden>
+  <div class="preview-panel" id="previewPanel" role="dialog" aria-modal="true" aria-labelledby="pvName">
+    <div class="preview-head">
+      <span class="pv-ico" id="pvIco"><svg class="ic"><use href="#i-doc"/></svg></span>
+      <div class="pv-title">
+        <b id="pvName">파일 이름</b>
+        <span id="pvMeta"></span>
+      </div>
+      <div class="pv-actions">
+        <span class="pv-legacy" id="pvLegacyActions"></span>
+        <button class="btn primary pv-download" id="pvDownload"><svg class="ic"><use href="#i-download"/></svg><span id="pvDownloadLabel">원본 다운로드</span></button>
+        <button class="icon-btn" id="pvClose" aria-label="닫기"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+    </div>
+    <div class="preview-body" id="previewBody"></div>
   </div>
-  <div class="drawer-body" id="drawerBody"></div>
 </div>
-<div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
 
 <!-- ===================== 모달 ===================== -->
 <div class="modal-backdrop" id="modalBackdrop" hidden>
@@ -332,24 +186,19 @@
 <div class="drop-hint" id="dropHint" hidden aria-hidden="true">
   <div class="dh-box">
     <svg class="ic"><use href="#i-upload"/></svg>
-    <b>여기에 놓으면 바로 불러옵니다</b>
-    <span id="dropHintText">한글·워드·텍스트·PDF·이미지 파일</span>
+    <b>여기에 놓으면 바로 올라갑니다</b>
+    <span id="dropHintText">현재 폴더에 원본 파일을 저장합니다</span>
   </div>
 </div>
 
-<input type="file" id="fileInput" hidden multiple>
-<input type="file" id="imageInput" hidden accept="image/*">
-<input type="file" id="backupInput" hidden accept="application/json,.json">
-<input type="file" id="docFileInput" hidden accept=".hwpx,.hwp,.docx,.txt,.md,.markdown,.html,.htm,.csv,.pdf,application/pdf,text/plain">
+<input type="file" id="filePick" hidden multiple>
 
 <script src="vendor/supabase-js.min.js"></script>
-<script src="js/config.js?v=20261216b"></script>
-<script src="js/util.js?v=20261216b"></script>
-<script src="js/store.js?v=20261216b"></script>
-<script src="js/ai.js?v=20261216b"></script>
-<script src="js/editor.js?v=20261216b"></script>
-<script src="js/importer.js?v=20261216b"></script>
-<script src="js/admin.js?v=20261216b"></script>
-<script src="js/app.js?v=20261216b"></script>
+<script src="js/config.js?v=20261216c"></script>
+<script src="js/util.js?v=20261216c"></script>
+<script src="js/store.js?v=20261216c"></script>
+<script src="js/importer.js?v=20261216c"></script>
+<script src="js/admin.js?v=20261216c"></script>
+<script src="js/app.js?v=20261216c"></script>
 </body>
 </html>
