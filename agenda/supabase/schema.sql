@@ -246,7 +246,8 @@ begin
   if not public.agenda_check_pin(p_pin) then
     raise exception 'PIN_MISMATCH' using errcode = 'P0001';
   end if;
-  delete from public.agenda_submissions;
+  -- Supabase 의 safeupdate 보호 때문에 WHERE 절이 꼭 필요합니다.
+  delete from public.agenda_submissions where id is not null;
   get diagnostics v_count = row_count;
   return v_count;
 end;
