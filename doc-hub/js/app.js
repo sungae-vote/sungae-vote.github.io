@@ -519,7 +519,8 @@
     let optionsHTML = "";
     if (hasContent) {
       const keepDesc = [
-        subCount ? `하위 폴더 ${subCount}개를 ${parentName}로 옮깁니다. 하위 폴더 안의 문서 ${subDocs}개는 그대로 유지됩니다.` : "",
+        subCount ? `하위 폴더 ${subCount}개를 ${parentName}로 옮깁니다.` : "",
+        subDocs ? `하위 폴더 안의 문서 ${subDocs}개는 그대로 유지됩니다.` : "",
         directDocs.length ? `이 폴더에 바로 있던 문서 ${directDocs.length}개도 ${parentName}로 옮깁니다.` : "",
         "아무것도 삭제되지 않습니다."
       ].filter(Boolean).join(" ");
