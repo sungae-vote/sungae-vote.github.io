@@ -5,7 +5,7 @@
 (function () {
   const $ = U.$;
   const $$ = U.$$;
-  const CATS = window.HUB_CATEGORIES;
+  const BASE_CATS = window.HUB_CATEGORIES;
   const CFG = window.HUB_CONFIG;
   const UPLOAD_MAX = 25 * 1024 * 1024;
 
@@ -28,9 +28,17 @@
   window.App = App;
   const S = App.state;
 
-  const cat = (id) => CATS.find((c) => c.id === Number(id)) || CATS[0];
+  /* 최상위 분류 = 기본 1~9 + 새로 만든 분류
+     (삭제해서 빈 자리가 된 1~9 번호를 다시 쓰고 이름은 hub_settings.custom_categories 에 저장) */
+  const allCats = () => BASE_CATS.map((c) => {
+    const ov = (store.customCats || []).find((x) => Number(x.id) === c.id);
+    if (!ov) return c;
+    const nm = String(ov.name || "");
+    return Object.assign({}, c, { name: nm, short: nm.length > 12 ? nm.slice(0, 12) : nm, desc: "새로 만든 문서 분류", sub: "", custom: true });
+  });
+  const cat = (id) => allCats().find((c) => c.id === Number(id)) || allCats()[0];
   /* 목록에서 삭제(숨김)한 최상위 분류는 빼고 보여 준다 (hub_settings.hidden_categories) */
-  const visibleCats = () => CATS.filter((c) => !store.isCatHidden(c.id));
+  const visibleCats = () => allCats().filter((c) => !store.isCatHidden(c.id));
   const visibleDocs = () => store.docIndex.filter((d) => !store.isCatHidden(d.category));
 
   /* =====================================================================
@@ -95,7 +103,7 @@
     try {
       const loc = JSON.parse(localStorage.getItem("hub.lastLoc") || "null");
       if (!loc) return null;
-      if (loc.c === 0 || CATS.some((c) => c.id === loc.c)) return loc;
+      if (loc.c === 0 || allCats().some((c) => c.id === loc.c)) return loc;
     } catch (e) { /* 무시 */ }
     return null;
   };
@@ -106,6 +114,7 @@
   const refreshData = async () => {
     try {
       await store.loadHiddenCats();
+      await store.loadCustomCats();
       await store.loadFolders();
       await store.loadDocIndex();
     } catch (e) {
@@ -319,6 +328,7 @@
         <div class="cat-children">${open ? renderCatChildren(c) : ""}</div>
       </div>`;
     }).join("");
+    html += `<button type="button" class="tree-restore tree-newcat" id="btnNewCategory"><svg class="ic"><use href="#i-plus"/></svg>새 분류 만들기</button>`;
     if (store.hiddenCats.length) {
       html += `<button type="button" class="tree-restore" id="btnRestoreCats">↩ 삭제한 분류 복구 (${store.hiddenCats.length})</button>`;
     }
@@ -384,6 +394,8 @@
       if (del) { e.stopPropagation(); removeFolder(del.dataset.fdel); return; }
       const restore = e.target.closest("#btnRestoreCats");
       if (restore) { e.stopPropagation(); openRestoreCats(); return; }
+      const newCat = e.target.closest("#btnNewCategory");
+      if (newCat) { e.stopPropagation(); openNewCategoryDialog(); return; }
       const row = e.target.closest("[data-folder]");
       if (row) { e.stopPropagation(); selectFolder(row.dataset.folder); return; }
       const cr = e.target.closest("[data-cat]");
@@ -542,7 +554,7 @@
   };
 
   const openRestoreCats = () => {
-    const hidden = CATS.filter((c) => store.isCatHidden(c.id));
+    const hidden = allCats().filter((c) => store.isCatHidden(c.id));
     if (!hidden.length) { U.toast("삭제한 분류가 없습니다."); return; }
     const wrap = U.el("div", { class: "form" });
     wrap.innerHTML = `<p class="folder-dialog-hint" style="margin-top:0">삭제한 최상위 분류입니다. 복구를 누르면 분류 목록·문서 올리기 분류에 다시 나타나고, 보관했던 폴더·문서가 그대로 돌아옵니다.</p>` +
@@ -560,6 +572,44 @@
       } catch (err) { U.toast("복구 실패: " + err.message, "error"); }
     });
     U.modal({ title: "삭제한 분류 복구", body: wrap, buttons: [{ label: "닫기", value: null }] });
+  };
+
+  /* 빈 상태에서도 새 최상위 분류를 만들 수 있게 — 삭제해서 빈 자리가 된 번호를 다시 쓰고 이름을 저장한다 */
+  const openNewCategoryDialog = () => {
+    const slots = store.hiddenCats.slice().sort((a, b) => a - b);
+    if (!slots.length) {
+      U.toast("분류는 9개까지 만들 수 있습니다. 쓰지 않는 분류를 먼저 삭제하거나 이름을 바꿔 주세요.", "warn");
+      return;
+    }
+    const body = U.el("div", { class: "form" });
+    body.innerHTML = `
+      <label class="form-label">새 최상위 분류 이름</label>
+      <input class="input" id="ncatName" placeholder="예) 2027년 자치회 활동" autocomplete="off">
+      <p class="folder-dialog-hint">왼쪽 문서 분류에 새 최상위 분류가 추가됩니다. 분류를 만든 뒤 그 안에 폴더를 만들고 문서를 올릴 수 있습니다.<br>(최상위 분류는 최대 9개까지 만들 수 있고, 지금은 ${slots.length}개 자리가 비어 있습니다.)</p>`;
+    const submit = async () => {
+      const name = body.querySelector("#ncatName").value.trim();
+      if (!name) { U.toast("분류 이름을 입력해 주세요."); return false; }
+      try {
+        const created = await store.createCustomCategory(name);
+        S.categoryId = created.id; S.folderId = null; S.query = "";
+        const gs = $("#globalSearch"); if (gs) gs.value = "";
+        const bs = $("#btnSearchClear"); if (bs) bs.hidden = true;
+        S.expanded["c" + created.id] = true; saveExpanded(); saveLoc();
+        renderTree(); setView("list"); renderList();
+        if (window.innerWidth < 900) setMobileTab("doc");
+        U.toast(`‘${name}’ 분류를 만들었습니다.`);
+        return true;
+      } catch (e) { U.toast("분류 만들기 실패: " + e.message, "error"); return false; }
+    };
+    U.modal({
+      title: "새 분류 만들기",
+      body,
+      buttons: [
+        { label: "취소", value: null },
+        { label: "만들기", primary: true, value: "ok", onClick: submit }
+      ],
+      onMount: () => setTimeout(() => { const el = body.querySelector("#ncatName"); if (el) el.focus(); }, 60)
+    });
   };
 
   /* 폴더 삭제 확인 — 안에 있는 하위 폴더·문서 수를 보여 주고 처리 방법을 고르게 한다 */
@@ -891,6 +941,17 @@
           <span>파일명</span><span>형식</span><span>용량</span><span>올린 사람</span><span>올린 날짜</span><span style="text-align:right">미리보기 · 관리</span>
         </div>
         ${rows.map(fileRowHTML).join("")}
+      </div>`;
+    } else if (!searching && allMode && visibleCats().length === 0) {
+      /* 빈 상태 — 분류가 하나도 없을 때 첫 분류를 만들 수 있는 안내 */
+      listHTML = `<div class="empty-panel empty-cats">
+        <span class="ep-ico"><svg class="ic"><use href="#i-folder-open"/></svg></span>
+        <b>아직 문서 분류가 없습니다</b>
+        <p>왼쪽 <b>문서 분류</b> 옆 <b>+</b> 버튼이나 아래 <b>새 분류 만들기</b>로 첫 분류를 만들어 보세요.<br>분류를 만든 뒤 그 안에 폴더를 만들고 문서를 올릴 수 있습니다.</p>
+        <div class="empty-acts">
+          <button class="btn primary" id="emptyNewCategory"><svg class="ic"><use href="#i-plus"/></svg>새 분류 만들기</button>
+          ${store.hiddenCats.length ? `<button class="btn" id="emptyRestoreCats">↩ 삭제한 분류 복구 (${store.hiddenCats.length})</button>` : ""}
+        </div>
       </div>`;
     } else {
       const emptyTitle = searching ? "검색 결과가 없습니다" : "이 곳에는 아직 문서가 없습니다";
@@ -1757,7 +1818,10 @@ img{max-width:100%}
     $("#btnBrand").addEventListener("click", goHome);
     $("#btnHome").addEventListener("click", goHome);
     $("#btnTopUpload").addEventListener("click", () => openUploadModal());
-    $("#btnAddRootFolder").addEventListener("click", () => openFolderDialog({ mode: "add" }));
+    $("#btnAddRootFolder").addEventListener("click", () => {
+      if (!visibleCats().length || S.categoryId === 0) { openNewCategoryDialog(); return; }
+      openFolderDialog({ mode: "add", parentId: S.folderId || null });
+    });
     $("#btnRecentMore").addEventListener("click", openRecentAll);
 
     /* 미리보기 */
@@ -1793,6 +1857,8 @@ img{max-width:100%}
       const row = e.target.closest(".file-row");
       if (row && row.dataset.doc) { openPreview(row.dataset.doc); return; }
       if (e.target.closest("#listUpload") || e.target.closest("#emptyUpload")) { openUploadModal(); return; }
+      if (e.target.closest("#emptyNewCategory")) { openNewCategoryDialog(); return; }
+      if (e.target.closest("#emptyRestoreCats")) { openRestoreCats(); return; }
       if (e.target.closest("#listNewFolder")) { openFolderDialog({ mode: "add", parentId: S.folderId || null }); return; }
       const folderBtn = e.target.closest("[data-folder]");
       if (folderBtn && !e.target.closest(".folder-row")) { selectFolder(folderBtn.dataset.folder || null); return; }

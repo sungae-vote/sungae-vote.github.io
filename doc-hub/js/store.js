@@ -15,6 +15,7 @@
     folders: [],
     docIndex: [],
     hiddenCats: [],
+    customCats: [],
     currentDoc: null,
     listeners: []
   };
@@ -139,6 +140,31 @@
   };
   S.restoreCategory = async (id) => {
     await saveHiddenCats(S.hiddenCats.filter((x) => x !== Number(id)));
+  };
+
+  /* 새로 만든 최상위 분류 — 삭제해서 빈 자리가 된 1~9 번호를 다시 쓰고 이름을 hub_settings.custom_categories 에 저장한다 */
+  const CUSTOM_CATS_KEY = "custom_categories";
+  S.loadCustomCats = async () => {
+    const { data, error } = await sb.from("hub_settings").select("value").eq("key", CUSTOM_CATS_KEY).maybeSingle();
+    if (error) throw error;
+    const v = data ? data.value : [];
+    const arr = Array.isArray(v) ? v : (v && Array.isArray(v.list) ? v.list : []);
+    S.customCats = arr.filter((x) => x && Number.isFinite(Number(x.id)) && String(x.name || "").trim());
+    return S.customCats;
+  };
+  S.createCustomCategory = async (name) => {
+    const nm = String(name || "").trim();
+    if (!nm) throw new Error("분류 이름이 비어 있습니다");
+    const slots = S.hiddenCats.slice().sort((a, b) => a - b);
+    if (!slots.length) throw new Error("빈 분류 자리가 없습니다 (최대 9개)");
+    const id = Number(slots[0]);
+    const nextCustom = S.customCats.filter((c) => Number(c.id) !== id).concat([{ id, name: nm }]);
+    const { error } = await sb.from("hub_settings").upsert(
+      { key: CUSTOM_CATS_KEY, value: nextCustom, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    if (error) throw error;
+    S.customCats = nextCustom;
+    await saveHiddenCats(S.hiddenCats.filter((x) => Number(x) !== id));
+    return { id, name: nm };
   };
   /* 분류에 속한 폴더와 문서(원본 파일·첨부 기록 포함)를 모두 지운다 */
   S.purgeCategory = async (catId) => {
