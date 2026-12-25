@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>자치회 안건 제출</title>
+<meta name="description" content="자치회 안건 제출">
+<meta name="theme-color" content="#eceef1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="안건 제출">
+<link rel="manifest" href="manifest.webmanifest?v=20261226a">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css?v=20261226a">
+<script src="vendor/supabase-js.min.js"></script>
+<script src="config.js?v=20261226a"></script>
+</head>
+<body>
+
+<!-- ───────────── 안건 제출 화면 ───────────── -->
+<main id="view-submit" class="view view-submit">
+  <section class="card submit-card" aria-labelledby="appTitle">
+    <div class="card-head">
+      <h1 id="appTitle" class="app-title">자치회 안건 제출</h1>
+      <button id="btnAdmin" class="admin-link" type="button">관리자</button>
+    </div>
+    <p id="appNotice" class="app-notice" hidden></p>
+
+    <form id="submitForm" novalidate autocomplete="off">
+      <div class="field">
+        <input id="fAuthor" name="author" type="text" placeholder="작성자" maxlength="40"
+               autocomplete="name" enterkeyhint="next" aria-label="작성자">
+        <p class="field-err" id="errAuthor" hidden></p>
+      </div>
+      <div class="field">
+        <input id="fTitle" name="title" type="text" placeholder="안건 제목" maxlength="120"
+               enterkeyhint="next" aria-label="안건 제목">
+        <p class="field-err" id="errTitle" hidden></p>
+      </div>
+      <div class="field">
+        <textarea id="fContent" name="content" placeholder="안건 내용" rows="3" maxlength="5000"
+                  aria-label="안건 내용"></textarea>
+        <p class="field-err" id="errContent" hidden></p>
+      </div>
+      <div class="field">
+        <textarea id="fSuggestion" name="suggestion" placeholder="건의사항" rows="3" maxlength="2000"
+                  aria-label="건의사항 (선택)"></textarea>
+        <p class="field-help" id="helpSuggestion">선택 입력 · 없으면 비워 두셔도 됩니다.</p>
+        <p class="field-err" id="errSuggestion" hidden></p>
+      </div>
+
+      <button id="btnSubmit" class="btn-primary submit-btn" type="submit">제출</button>
+    </form>
+  </section>
+</main>
+
+<!-- ───────────── 접수 완료 화면 ───────────── -->
+<main id="view-done" class="view view-submit" hidden>
+  <section class="card done-card" aria-live="polite">
+    <div class="done-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3"
+           stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5L19.5 7.5"/></svg>
+    </div>
+    <h2 class="done-title">안건이 접수되었습니다</h2>
+    <p class="done-sub">자치회에서 확인한 뒤 검토하겠습니다.</p>
+    <dl class="done-meta">
+      <div class="done-meta-row">
+        <dt>접수 번호</dt>
+        <dd id="doneNo">—</dd>
+      </div>
+      <div class="done-meta-row">
+        <dt>접수 시각</dt>
+        <dd id="doneAt">—</dd>
+      </div>
+    </dl>
+    <button id="btnAgain" class="btn-primary done-btn" type="button">다른 안건 제출하기</button>
+  </section>
+</main>
+
+<!-- ───────────── 관리자 화면 ───────────── -->
+<main id="view-admin" class="view view-admin" hidden>
+  <!-- PIN 입력 -->
+  <section id="adminGate" class="card gate-card">
+    <h1 class="gate-title">관리자</h1>
+    <p class="gate-sub">관리자 PIN을 입력해 주세요.</p>
+    <form id="pinForm" novalidate autocomplete="off">
+      <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
+             maxlength="8" placeholder="PIN" aria-label="관리자 PIN" autocomplete="off">
+      <p class="field-err gate-err" id="pinErr" hidden>PIN이 맞지 않습니다.</p>
+      <button id="btnPinGo" class="btn-primary gate-btn" type="submit">들어가기</button>
+    </form>
+    <button id="btnGateBack" class="text-btn gate-back" type="button">← 제출 화면으로</button>
+  </section>
+
+  <!-- 관리자 대시보드 -->
+  <section id="adminDash" class="dash" hidden>
+    <header class="dash-head">
+      <div class="dash-title-wrap">
+        <p class="dash-eyebrow">관리자</p>
+        <h1 class="dash-title">안건 관리</h1>
+      </div>
+      <div class="dash-actions">
+        <button id="btnBackSubmit" class="btn ghost" type="button">제출 화면으로</button>
+        <button id="btnSettings" class="btn ghost" type="button">설정</button>
+        <button id="btnCsv" class="btn ghost" type="button">CSV 내보내기</button>
+        <button id="btnLock" class="btn ghost" type="button">잠금</button>
+      </div>
+    </header>
+
+    <div class="stats" id="stats" role="tablist" aria-label="상태별 안건 수"></div>
+
+    <div class="toolbar">
+      <div class="search-wrap">
+        <svg class="search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+        <input id="searchInput" class="search-input" type="search" placeholder="작성자 · 제목 · 내용 검색"
+               aria-label="안건 검색" autocomplete="off">
+      </div>
+      <button id="btnRefresh" class="btn ghost" type="button">새로고침</button>
+      <button id="btnClearAll" class="btn danger-ghost" type="button">전체 삭제</button>
+    </div>
+
+    <p id="listMeta" class="list-meta"></p>
+    <div id="adminList" class="admin-list"></div>
+    <div id="adminEmpty" class="empty" hidden>
+      <p id="adminEmptyText">아직 접수된 안건이 없습니다.</p>
+    </div>
+  </section>
+</main>
+
+<!-- ───────────── 설정 모달 ───────────── -->
+<div id="settingsModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal-backdrop" data-close="settingsModal"></div>
+  <div class="modal-dialog modal-settings">
+    <div class="modal-head">
+      <h2 id="settingsTitle">관리자 설정</h2>
+      <button class="icon-btn" type="button" data-close="settingsModal" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="set-group">
+        <label class="set-label" for="setTitle">앱 제목</label>
+        <input id="setTitle" class="set-input" type="text" maxlength="40" autocomplete="off">
+
+        <label class="set-label" for="setLabel">제출 버튼 문구</label>
+        <input id="setLabel" class="set-input" type="text" maxlength="12" autocomplete="off">
+
+        <label class="set-label" for="setNotice">안내 문구 <span class="set-opt">(선택 · 제목 아래에 표시, 비우면 숨김)</span></label>
+        <textarea id="setNotice" class="set-input set-textarea" rows="2" maxlength="200"
+                  placeholder="예: 매주 금요일 자치회의에서 검토합니다."></textarea>
+
+        <button id="btnSaveSettings" class="btn btn-primary-solid" type="button">화면 설정 저장</button>
+      </div>
+
+      <hr class="set-hr">
+
+      <div class="set-group">
+        <h3 class="set-h3">관리자 PIN 변경</h3>
+        <p class="set-desc">숫자 4~8자로 정해 주세요. 바꾸면 다른 기기에서도 새 PIN으로 들어갑니다.</p>
+        <div class="set-row">
+          <input id="setNewPin" class="set-input" type="password" inputmode="numeric" maxlength="8"
+                 placeholder="새 PIN (숫자 4~8자)" autocomplete="new-password">
+          <input id="setNewPin2" class="set-input" type="password" inputmode="numeric" maxlength="8"
+                 placeholder="새 PIN 한 번 더" autocomplete="new-password">
+        </div>
+        <p class="field-err" id="setPinErr" hidden></p>
+        <button id="btnSavePin" class="btn ghost" type="button">PIN 변경</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────── 확인 모달 ───────────── -->
+<div id="confirmModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal-backdrop" data-close="confirmModal"></div>
+  <div class="modal-dialog modal-confirm">
+    <h2 id="confirmTitle" class="confirm-title">삭제할까요?</h2>
+    <p id="confirmText" class="confirm-text"></p>
+    <div id="confirmExtra" class="confirm-extra" hidden></div>
+    <div class="confirm-actions">
+      <button id="confirmCancel" class="btn ghost" type="button">취소</button>
+      <button id="confirmOk" class="btn danger-solid" type="button">삭제</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js?v=20261226a"></script>
+</body>
+</html>
