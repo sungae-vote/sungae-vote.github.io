@@ -14,6 +14,7 @@
     profile: null,
     folders: [],
     docIndex: [],
+    hiddenCats: [],
     currentDoc: null,
     listeners: []
   };
@@ -112,6 +113,51 @@
     const { error } = await sb.from("hub_folders").delete().eq("id", id);
     if (error) throw error;
     await S.loadFolders();
+  };
+
+  /* ---------------- 최상위 분류(1~9) 삭제 기록 — hub_settings.hidden_categories ---------------- */
+  const HIDDEN_CATS_KEY = "hidden_categories";
+  S.loadHiddenCats = async () => {
+    const { data, error } = await sb.from("hub_settings").select("value").eq("key", HIDDEN_CATS_KEY).maybeSingle();
+    if (error) throw error;
+    const v = data ? data.value : [];
+    const ids = Array.isArray(v) ? v : (v && Array.isArray(v.ids) ? v.ids : []);
+    S.hiddenCats = ids.map(Number).filter((n) => Number.isFinite(n) && n > 0);
+    return S.hiddenCats;
+  };
+  S.isCatHidden = (id) => S.hiddenCats.includes(Number(id));
+  const saveHiddenCats = async (ids) => {
+    const clean = Array.from(new Set(ids.map(Number))).sort((a, b) => a - b);
+    const { error } = await sb.from("hub_settings").upsert(
+      { key: HIDDEN_CATS_KEY, value: clean, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    if (error) throw error;
+    S.hiddenCats = clean;
+  };
+  S.hideCategory = async (id) => {
+    if (S.isCatHidden(id)) return;
+    await saveHiddenCats([...S.hiddenCats, Number(id)]);
+  };
+  S.restoreCategory = async (id) => {
+    await saveHiddenCats(S.hiddenCats.filter((x) => x !== Number(id)));
+  };
+  /* 분류에 속한 폴더와 문서(원본 파일·첨부 기록 포함)를 모두 지운다 */
+  S.purgeCategory = async (catId) => {
+    const id = Number(catId);
+    const { data: docs, error: e1 } = await sb.from("hub_documents").select("id,meta").eq("category", id);
+    if (e1) throw e1;
+    const docIds = (docs || []).map((d) => d.id);
+    const paths = [];
+    (docs || []).forEach((d) => { const p = d.meta && d.meta.file && d.meta.file.path; if (p) paths.push(p); });
+    if (docIds.length) {
+      const { data: atts } = await sb.from("hub_attachments").select("storage_path").in("doc_id", docIds);
+      (atts || []).forEach((a) => { if (a.storage_path) paths.push(a.storage_path); });
+      const uniq = Array.from(new Set(paths));
+      if (uniq.length) { try { await sb.storage.from(CFG.BUCKET).remove(uniq); } catch (e) { console.warn("storage", e); } }
+      const { error: e2 } = await sb.from("hub_documents").delete().eq("category", id);
+      if (e2) throw e2;
+    }
+    const { error: e3 } = await sb.from("hub_folders").delete().eq("category", id);
+    if (e3) throw e3;
   };
 
   /* 폴더를 지우기 전에 하위 폴더를 다른 상위 폴더로 옮긴다 */

@@ -234,15 +234,6 @@ a { color: var(--blue); }
 .cat-children { display: flex; flex-direction: column; gap: 1px; }
 .group-row { color: var(--navy); font-weight: 600; }
 .group-row .folder-ico { color: var(--gold-2); }
-/* 폴더 관리·삭제 버튼 — hover 없이 항상 보이고 터치에서도 누를 수 있게 */
-.folder-more {
-  flex: none; display: inline-grid; place-items: center;
-  width: 24px; height: 24px; padding: 0; margin: -2px -2px -2px 0;
-  border: 1px solid transparent; border-radius: 6px; background: transparent;
-  color: var(--muted);
-}
-.folder-more:hover, .folder-more:focus-visible { background: #fff; border-color: var(--line-2); color: var(--navy); }
-.folder-more .ic { width: 15px; height: 15px; fill: currentColor; stroke-width: 1.4; }
 .caret-gap { width: 13px; flex: none; }
 .folder-row .caret { cursor: pointer; }
 .folder-row .caret:hover { color: var(--blue); }
@@ -251,25 +242,17 @@ a { color: var(--blue); }
 .folder-dialog-cat { font-size: 12px; color: var(--navy); font-weight: 700; margin: 2px 0 8px; }
 .folder-dialog-hint { font-size: 11px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
 
-/* 폴더 관리 메뉴 */
-.fm-head { display: flex; align-items: center; gap: 10px; padding: 2px 2px 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
-.fm-head > .ic { width: 26px; height: 26px; color: var(--gold-2); fill: rgba(245,179,1,.14); }
-.fm-head div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.fm-head b { font-size: 13.5px; color: var(--navy); }
-.fm-head span { font-size: 11px; color: var(--muted); }
-.fm-item {
-  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-  border: 1px solid var(--line); background: #fff; border-radius: 9px;
-  padding: 10px 11px; margin-bottom: 6px;
+/* 최상위 분류 삭제 · 복구 */
+.tree-restore {
+  margin: 8px 2px 2px; padding: 6px 8px; border: 1px dashed var(--line-2); border-radius: 6px;
+  background: transparent; font-size: 11px; color: var(--muted); text-align: center;
 }
-.fm-item:hover { background: var(--gray-50); border-color: var(--line-2); }
-.fm-item .ic { width: 18px; height: 18px; color: var(--muted); }
-.fm-item span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.fm-item b { font-size: 12.5px; color: var(--navy); }
-.fm-item em { font-style: normal; font-size: 11px; color: var(--muted); line-height: 1.45; }
-.fm-item.danger { border-color: #F0CFCB; }
-.fm-item.danger:hover { background: #FDF3F2; }
-.fm-item.danger .ic, .fm-item.danger b { color: var(--danger); }
+.tree-restore:hover { background: var(--gray-50); color: var(--navy); border-color: var(--blue); }
+.restore-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px;
+  font-size: 12.5px; font-weight: 600; color: var(--navy);
+}
 
 /* 폴더 삭제 확인 */
 .fdel-target { display: flex; align-items: center; gap: 10px; padding: 10px 11px; background: var(--gray-50); border: 1px solid var(--line); border-radius: 9px; }
@@ -417,12 +400,12 @@ a { color: var(--blue); }
 .hub-tab .ic { width: 13px; height: 13px; }
 .hub-tab-wrap { display: inline-flex; align-items: center; gap: 2px; }
 .hub-tab-wrap .hub-tab { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
-.hub-tab-more {
-  display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0;
-  border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted);
+.hub-tab-del {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--muted-2);
 }
-.hub-tab-more:hover, .hub-tab-more:focus-visible { border-color: var(--line-2); color: var(--navy); background: var(--gray-50); }
-.hub-tab-more .ic { width: 14px; height: 14px; fill: currentColor; stroke-width: 1.4; }
+.hub-tab-del:hover, .hub-tab-del:focus-visible { border-color: #F0CFCB; color: var(--danger); background: #FDF3F2; }
+.hub-tab-del .ic { width: 13px; height: 13px; }
 
 .list-toolbar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -936,14 +919,12 @@ body.dragover-file .view-list, body.dragover-file .view-home { box-shadow: inset
   .modal-backdrop { padding: 10px; }
   .mobile-tabs { display: flex; }
 
-  /* 터치 화면: 폴더 관리 버튼을 더 크게 */
+  /* 터치 화면: 탭 삭제 버튼을 누르기 쉬운 크기로 */
   .folder-row { padding-top: 8px; padding-bottom: 8px; font-size: 13px; }
-  .folder-more { width: 34px; height: 34px; margin-right: -4px; }
-  .folder-more .ic { width: 18px; height: 18px; }
-  .hub-tab-more { width: 32px; height: 32px; }
-  .hub-tab-more .ic { width: 16px; height: 16px; }
-  .fm-item { padding: 12px 12px; }
+  .hub-tab-del { width: 30px; height: 30px; }
+  .hub-tab-del .ic { width: 15px; height: 15px; }
   .fdel-opt { padding: 11px 11px; }
+  .hub-actions .btn { flex: 1 1 auto; }
 }
 @media (max-width: 420px) {
   .brand-text span { display: none; }

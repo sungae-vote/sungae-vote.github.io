@@ -29,6 +29,9 @@
   const S = App.state;
 
   const cat = (id) => CATS.find((c) => c.id === Number(id)) || CATS[0];
+  /* 목록에서 삭제(숨김)한 최상위 분류는 빼고 보여 준다 (hub_settings.hidden_categories) */
+  const visibleCats = () => CATS.filter((c) => !store.isCatHidden(c.id));
+  const visibleDocs = () => store.docIndex.filter((d) => !store.isCatHidden(d.category));
 
   /* =====================================================================
      파일 종류 · 아이콘
@@ -102,12 +105,14 @@
 
   const refreshData = async () => {
     try {
+      await store.loadHiddenCats();
       await store.loadFolders();
       await store.loadDocIndex();
     } catch (e) {
       console.warn("데이터 로드", e);
       U.toast("문서 목록을 불러오지 못했습니다: " + (e.message || ""), "warn");
     }
+    if (S.categoryId !== 0 && store.isCatHidden(S.categoryId)) { S.categoryId = 0; S.folderId = null; saveLoc(); }
     renderTree();
     renderRecent();
     renderCurrent();
@@ -146,10 +151,11 @@
     const set = new Set();
     for (let y = 2022; y <= end; y++) set.add(y);
     store.folders.forEach((f) => {
+      if (store.isCatHidden(f.category)) return;
       const m = String(f.name || "").match(/(20\d{2})/);
       if (m) set.add(Number(m[1]));
     });
-    store.docIndex.forEach((d) => { const y = Number(docYear(d)); if (y) set.add(y); });
+    visibleDocs().forEach((d) => { const y = Number(docYear(d)); if (y) set.add(y); });
     return Array.from(set).filter((y) => y >= 1990 && y <= 2100).sort((a, b) => a - b);
   };
   let yearFilterKey = "";
@@ -232,7 +238,6 @@
       <svg class="ic folder-ico"><use href="#i-folder"/></svg>
       <span class="folder-name">${nm}</span>
       <span class="folder-count">${countInFolder(f.category, f.id)}</span>
-      ${store.isStaff() ? `<button type="button" class="folder-more" data-fmenu="${f.id}" title="폴더 관리·삭제" aria-label="${nm} 폴더 관리"><svg class="ic"><use href="#i-more"/></svg></button>` : ""}
     </div>`;
   };
 
@@ -290,16 +295,17 @@
   };
 
   const renderTree = () => {
+    const vdocs = visibleDocs();
     const counts = {};
-    store.docIndex.forEach((d) => { counts[d.category] = (counts[d.category] || 0) + 1; });
+    vdocs.forEach((d) => { counts[d.category] = (counts[d.category] || 0) + 1; });
     const allActive = S.view === "list" && S.categoryId === 0 && !S.query;
     let html = `<div class="cat-row all-row${allActive ? " active" : ""}" data-cat="0" role="button" tabindex="0" title="전체 문서">
         <span class="caret-gap"></span>
         <svg class="ic folder-ico"><use href="#i-archive"/></svg>
         <span class="cat-name">전체 문서</span>
-        <span class="cat-count">${store.docIndex.length}</span>
+        <span class="cat-count">${vdocs.length}</span>
       </div>`;
-    html += CATS.map((c) => {
+    html += visibleCats().map((c) => {
       const open = isOpen("c" + c.id);
       const active = S.categoryId === c.id && !S.folderId && S.view === "list" && !S.query;
       return `<div class="cat-node">
@@ -313,6 +319,9 @@
         <div class="cat-children">${open ? renderCatChildren(c) : ""}</div>
       </div>`;
     }).join("");
+    if (store.hiddenCats.length) {
+      html += `<button type="button" class="tree-restore" id="btnRestoreCats">↩ 삭제한 분류 복구 (${store.hiddenCats.length})</button>`;
+    }
     $("#categoryTree").innerHTML = html;
     renderYearFilter();
   };
@@ -365,8 +374,6 @@
       if (tgrp) { e.stopPropagation(); toggleOpen(tgrp.dataset.toggleGroup); return; }
       const ftog = e.target.closest("[data-ftog]");
       if (ftog) { e.stopPropagation(); toggleFolder(ftog.dataset.ftog); return; }
-      const fmenu = e.target.closest("[data-fmenu]");
-      if (fmenu) { e.stopPropagation(); openFolderMenu(findFolder(fmenu.dataset.fmenu)); return; }
       const add = e.target.closest("[data-fadd]");
       if (add) { e.stopPropagation(); openFolderDialog({ mode: "add", parentId: add.dataset.fadd }); return; }
       const ren = e.target.closest("[data-fren]");
@@ -375,6 +382,8 @@
       if (mov) { e.stopPropagation(); openFolderDialog({ mode: "edit", folder: findFolder(mov.dataset.fmov), focus: "parent" }); return; }
       const del = e.target.closest("[data-fdel]");
       if (del) { e.stopPropagation(); removeFolder(del.dataset.fdel); return; }
+      const restore = e.target.closest("#btnRestoreCats");
+      if (restore) { e.stopPropagation(); openRestoreCats(); return; }
       const row = e.target.closest("[data-folder]");
       if (row) { e.stopPropagation(); selectFolder(row.dataset.folder); return; }
       const cr = e.target.closest("[data-cat]");
@@ -471,35 +480,86 @@
     });
   };
 
-  /* ---------------- 폴더 관리 메뉴 · 삭제 ---------------- */
-  /* 폴더 행 · 하위 폴더 탭 · 목록 상단의 ⋯ 버튼에서 여는 관리 메뉴 */
-  const openFolderMenu = (folder) => {
-    if (!folder) return;
-    const descIds = folderDescendants(folder.id);
-    const subCount = descIds.size - 1;
-    const docCount = store.docIndex.filter((d) => d.category === folder.category && d.folder_id && descIds.has(d.folder_id)).length;
-    const wrap = U.el("div", { class: "fm-menu" });
-    wrap.innerHTML = `
-      <div class="fm-head">
-        <svg class="ic"><use href="#i-folder"/></svg>
-        <div><b>${U.esc(folder.name)}</b><span>${U.esc(folderChain(folder.id).map((f) => f.name).join(" › "))} · 하위 폴더 ${subCount}개 · 문서 ${docCount}개</span></div>
+  /* ---------------- 최상위 1~9 분류 삭제 · 복구 ---------------- */
+  /* 삭제한 최상위 분류는 hub_settings 의 hidden_categories 에 기록되어
+     새로고침·다른 기기에서도 목록에서 빠지고 문서 올리기 분류 목록에도 나오지 않는다. */
+  const openCategoryDelete = (cid) => {
+    const c = cat(cid);
+    if (!c || store.isCatHidden(c.id)) return;
+    const catFolders = store.folders.filter((f) => f.category === c.id);
+    const docs = visibleDocs().filter((d) => d.category === c.id);
+    const folderCount = catFolders.length;
+    const hasDocs = docs.length > 0;
+    const purgeDesc = `‘${U.esc(c.name)}’ 분류와 하위 폴더 ${folderCount}개${hasDocs ? `, 문서 ${docs.length}개` : ""}를 모두 삭제하고 목록에서 없앱니다.${hasDocs ? " 문서를 삭제하면 되돌릴 수 없습니다." : " 되돌릴 수 없습니다."}`;
+    const hideDesc = `‘${U.esc(c.name)}’ 분류를 목록·검색·문서 올리기에서 감춥니다. 하위 폴더 ${folderCount}개${hasDocs ? `와 문서 ${docs.length}개` : ""}는 DB에 그대로 보관됩니다.`;
+
+    const body = U.el("div", { class: "form fdel-form" });
+    body.innerHTML = `
+      <div class="fdel-target">
+        <span class="fdel-ico"><svg class="ic"><use href="#i-trash"/></svg></span>
+        <div><b>‘${c.id}. ${U.esc(c.name)}’ 분류를 삭제할까요?</b><span>최상위 문서 분류 · 하위 폴더 ${folderCount}개 · 문서 ${docs.length}개</span></div>
       </div>
-      <button type="button" class="fm-item" data-fm="add"><svg class="ic"><use href="#i-plus"/></svg><span><b>하위 폴더 만들기</b><em>이 폴더 안에 새 폴더를 만듭니다</em></span></button>
-      <button type="button" class="fm-item" data-fm="edit"><svg class="ic"><use href="#i-pencil"/></svg><span><b>이름 변경 · 위치 이동</b><em>폴더 이름을 바꾸거나 다른 폴더로 옮깁니다</em></span></button>
-      <button type="button" class="fm-item danger" data-fm="delete"><svg class="ic"><use href="#i-trash"/></svg><span><b>폴더 삭제</b><em>하위 폴더·문서는 어떻게 할지 다음 확인 화면에서 고릅니다</em></span></button>`;
-    wrap.addEventListener("click", (e) => {
-      const b = e.target.closest("[data-fm]");
-      if (!b) return;
-      const act = b.dataset.fm;
-      U.closeModal();
-      setTimeout(() => {
-        const f = findFolder(folder.id) || folder;
-        if (act === "add") openFolderDialog({ mode: "add", parentId: f.id });
-        else if (act === "edit") openFolderDialog({ mode: "edit", folder: f });
-        else if (act === "delete") openFolderDelete(f);
-      }, 220);
+      <div class="fdel-counts">
+        <span class="fdel-chip"><svg class="ic"><use href="#i-folder"/></svg>하위 폴더 <b>${folderCount}</b>개</span>
+        <span class="fdel-chip"><svg class="ic"><use href="#i-doc"/></svg>문서 <b>${docs.length}</b>개</span>
+      </div>
+      <p class="form-label">삭제 방식</p>
+      <label class="fdel-opt">
+        <input type="radio" name="fdelCatMode" value="purge"${hasDocs ? "" : " checked"}>
+        <span><b>분류와 하위 폴더${hasDocs ? "·문서" : ""} 모두 삭제</b><em>${purgeDesc}</em></span>
+      </label>
+      <label class="fdel-opt">
+        <input type="radio" name="fdelCatMode" value="hide"${hasDocs ? " checked" : ""}>
+        <span><b>분류만 목록에서 감추기(보관)</b><em>${hideDesc}</em></span>
+      </label>
+      <p class="fdel-note">삭제한 분류는 왼쪽 분류 목록 아래 ‘삭제한 분류 복구’에서 다시 살릴 수 있습니다.</p>`;
+
+    U.modal({
+      title: "분류 삭제",
+      body,
+      buttons: [
+        { label: "취소", value: null },
+        { label: "분류 삭제", danger: true, value: "del", onClick: async () => {
+            const sel = body.querySelector('input[name="fdelCatMode"]:checked');
+            const mode = sel ? sel.value : "hide";
+            return await executeCategoryDelete(c.id, mode);
+          } }
+      ]
     });
-    U.modal({ title: "폴더 관리", body: wrap, buttons: [{ label: "닫기", value: null }] });
+  };
+
+  const executeCategoryDelete = async (cid, mode) => {
+    try {
+      if (mode === "purge") await store.purgeCategory(cid);
+      await store.hideCategory(cid);
+      if (S.categoryId === Number(cid)) { S.categoryId = 0; S.folderId = null; saveLoc(); }
+      await store.loadFolders();
+      await store.loadDocIndex();
+      renderTree(); renderRecent(); renderCurrent();
+      U.toast(mode === "purge" ? "분류와 하위 항목을 삭제했습니다." : "분류를 목록에서 감췄습니다. 보관된 폴더는 ‘삭제한 분류 복구’로 되살릴 수 있습니다.");
+      return true;
+    } catch (e) { U.toast("분류 삭제 실패: " + e.message, "error"); return false; }
+  };
+
+  const openRestoreCats = () => {
+    const hidden = CATS.filter((c) => store.isCatHidden(c.id));
+    if (!hidden.length) { U.toast("삭제한 분류가 없습니다."); return; }
+    const wrap = U.el("div", { class: "form" });
+    wrap.innerHTML = `<p class="folder-dialog-hint" style="margin-top:0">삭제한 최상위 분류입니다. 복구를 누르면 분류 목록·문서 올리기 분류에 다시 나타나고, 보관했던 폴더·문서가 그대로 돌아옵니다.</p>` +
+      hidden.map((c) => `<div class="restore-row"><span>${c.id}. ${U.esc(c.name)}</span><button type="button" class="btn sm" data-restore-cat="${c.id}">복구</button></div>`).join("");
+    wrap.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-restore-cat]");
+      if (!b) return;
+      const id = Number(b.dataset.restoreCat);
+      try {
+        await store.restoreCategory(id);
+        renderTree(); renderCurrent();
+        U.toast(`‘${cat(id).short}’ 분류를 복구했습니다.`);
+        U.closeModal();
+        setTimeout(() => { if (store.hiddenCats.length) openRestoreCats(); }, 220);
+      } catch (err) { U.toast("복구 실패: " + err.message, "error"); }
+    });
+    U.modal({ title: "삭제한 분류 복구", body: wrap, buttons: [{ label: "닫기", value: null }] });
   };
 
   /* 폴더 삭제 확인 — 안에 있는 하위 폴더·문서 수를 보여 주고 처리 방법을 고르게 한다 */
@@ -599,7 +659,7 @@
 
   /* ---------------- 최근 문서 ---------------- */
   const renderRecent = () => {
-    const rows = store.docIndex.filter(inYear).slice(0, 6);
+    const rows = visibleDocs().filter(inYear).slice(0, 6);
     const box = $("#recentList");
     if (!box) return;
     box.innerHTML = rows.length ? rows.map((d) => {
@@ -614,7 +674,7 @@
   };
 
   const openRecentAll = () => {
-    const rows = store.docIndex.filter(inYear);
+    const rows = visibleDocs().filter(inYear);
     const wrap = U.el("div", {});
     wrap.innerHTML = rows.length ? rows.map((d) => {
       const f = fileInfo(d);
@@ -631,7 +691,7 @@
      홈 대시보드
      ===================================================================== */
   const renderHome = () => {
-    const docs = store.docIndex.filter(inYear);
+    const docs = visibleDocs().filter(inYear);
     const now = new Date();
     const month = docs.filter((d) => {
       const dt = new Date(d.created_at || d.updated_at);
@@ -686,7 +746,7 @@
           <div class="panel-card">
             <div class="panel-card-head"><svg class="ic"><use href="#i-folder"/></svg>분류별 문서 현황</div>
             <div class="panel-card-body cat-bars">
-              ${CATS.map((c) => `
+              ${visibleCats().map((c) => `
                 <div class="cat-bar">
                   <span class="cbl" title="${U.esc(c.name)}">${c.id}. ${U.esc(c.short)}</span>
                   <span class="cbt"><i style="width:${Math.round(((counts[c.id] || 0) / maxCount) * 100)}%"></i></span>
@@ -702,7 +762,7 @@
      폴더별 문서 목록
      ===================================================================== */
   const docsInView = () => {
-    let rows = store.docIndex.filter(inYear);
+    let rows = visibleDocs().filter(inYear);
     if (S.query) {
       const q = S.query.toLowerCase();
       return rows.filter((d) => matchesQuery(d, q));
@@ -790,14 +850,14 @@
       subHTML = `${U.esc(c.desc)}${rows.length ? " · <b>" + rows.length + "</b>개 파일" : ""}${totalSize ? " · " + U.bytes(totalSize) : ""}`;
     }
 
-    /* 하위 폴더 탭 (폴더마다 ⋯ 관리·삭제 버튼 포함) */
+    /* 하위 폴더 탭 (탭마다 바로 삭제할 수 있는 작은 휴지통 버튼) */
     let tabs = "";
     if (!searching && !allMode) {
       const rootTabs = folder ? store.foldersOf(c.id, folder.id) : store.foldersOf(c.id, null);
       const totalInCat = store.docIndex.filter((d) => d.category === c.id && inYear(d)).length;
       const folderTab = (f) => `<span class="hub-tab-wrap">
           <button class="hub-tab" data-folder="${f.id}"><svg class="ic"><use href="#i-folder"/></svg>${U.esc(f.name)}<span class="tab-n">${countInFolder(c.id, f.id)}</span></button>
-          ${store.isStaff() ? `<button type="button" class="hub-tab-more" data-fmenu="${f.id}" title="${U.esc(f.name)} 폴더 관리·삭제" aria-label="${U.esc(f.name)} 폴더 관리"><svg class="ic"><use href="#i-more"/></svg></button>` : ""}
+          ${store.isStaff() ? `<button type="button" class="hub-tab-del" data-fdel-folder="${f.id}" title="${U.esc(f.name)} 폴더 삭제" aria-label="${U.esc(f.name)} 폴더 삭제"><svg class="ic"><use href="#i-trash"/></svg></button>` : ""}
         </span>`;
       tabs += folder
         ? `<button class="hub-tab" data-folder="${folder.parent_id || ""}"><svg class="ic"><use href="#i-chevron-left"/></svg>${folder.parent_id ? "상위 폴더" : "분류 전체"}</button>`
@@ -853,7 +913,10 @@
           <p>${subHTML}</p>
         </div>
         <div class="hub-actions">
-          ${!searching && !allMode && folder && store.isStaff() ? `<button class="btn" id="listFolderMenu" data-fmenu="${folder.id}"><svg class="ic"><use href="#i-more"/></svg>이 폴더 관리</button>` : ""}
+          ${!searching && !allMode && store.isStaff() ? (folder
+            ? `<button class="btn" id="listFolderRename"><svg class="ic"><use href="#i-pencil"/></svg>이름 변경</button>
+               <button class="btn danger" id="listFolderDelete"><svg class="ic"><use href="#i-trash"/></svg>폴더 삭제</button>`
+            : `<button class="btn danger" id="listCatDelete"><svg class="ic"><use href="#i-trash"/></svg>분류 삭제</button>`) : ""}
           ${!searching && !allMode && store.isActive() && store.isStaff() ? `<button class="btn" id="listNewFolder"><svg class="ic"><use href="#i-plus"/></svg>새 폴더</button>` : ""}
           <button class="btn primary" id="listUpload"><svg class="ic"><use href="#i-upload"/></svg>문서 올리기</button>
         </div>
@@ -914,8 +977,13 @@
   };
 
   const openUploadModal = (preset = {}) => {
-    let catId = Number(preset.category || S.categoryId || 1);
-    if (!CATS.find((c) => c.id === catId)) catId = 1;
+    const uploadCats = visibleCats();
+    if (!uploadCats.length) {
+      U.toast("문서를 올릴 수 있는 분류가 없습니다. 왼쪽 분류 목록 아래 ‘삭제한 분류 복구’로 분류를 되살려 주세요.", "warn");
+      return;
+    }
+    let catId = Number(preset.category || S.categoryId || uploadCats[0].id);
+    if (!uploadCats.find((c) => c.id === catId)) catId = uploadCats[0].id;
     let folderId = preset.folderId !== undefined ? (preset.folderId || null) : (S.folderId || null);
     const pf = folderId ? findFolder(folderId) : null;
     if (!pf || Number(pf.category) !== catId) folderId = null;
@@ -940,7 +1008,7 @@
       </div>
       <div class="up-files" id="upFiles"></div>
       <label class="form-label">저장할 분류</label>
-      <select class="input" id="upCat">${CATS.map((c) => `<option value="${c.id}"${c.id === catId ? " selected" : ""}>${c.id}. ${U.esc(c.name)}</option>`).join("")}</select>
+      <select class="input" id="upCat">${uploadCats.map((c) => `<option value="${c.id}"${c.id === catId ? " selected" : ""}>${c.id}. ${U.esc(c.name)}</option>`).join("")}</select>
       <label class="form-label">하위 폴더 <span class="hint">(비우면 분류 바로 아래에 저장)</span></label>
       <select class="input" id="upFolder"></select>
       <div class="up-new-folder" id="upNewFolderRow" hidden>
@@ -1551,12 +1619,14 @@ img{max-width:100%}
   };
 
   const moveDoc = async (doc) => {
-    const catId = Number(doc.category);
+    const mvCats = visibleCats();
+    if (!mvCats.length) { U.toast("옮길 수 있는 분류가 없습니다."); return; }
+    const catId = mvCats.some((c) => c.id === Number(doc.category)) ? Number(doc.category) : mvCats[0].id;
     const folderId = doc.folder_id || null;
     const body = U.el("div", { class: "form" });
     body.innerHTML = `
       <label class="form-label">분류</label>
-      <select class="input" id="mvCat">${CATS.map((c) => `<option value="${c.id}"${c.id === catId ? " selected" : ""}>${c.id}. ${U.esc(c.name)}</option>`).join("")}</select>
+      <select class="input" id="mvCat">${mvCats.map((c) => `<option value="${c.id}"${c.id === catId ? " selected" : ""}>${c.id}. ${U.esc(c.name)}</option>`).join("")}</select>
       <label class="form-label">폴더</label>
       <select class="input" id="mvFolder"></select>
       <p class="hint">‘${U.esc(fileInfo(doc).name)}’ 파일을 선택한 폴더로 옮깁니다. 원본 파일과 미리보기는 그대로 유지됩니다.</p>`;
@@ -1715,12 +1785,15 @@ img{max-width:100%}
         else if (act === "delete") deleteDoc(doc);
         return;
       }
-      const fmenuBtn = e.target.closest("[data-fmenu]");
-      if (fmenuBtn) { e.stopPropagation(); openFolderMenu(findFolder(fmenuBtn.dataset.fmenu)); return; }
+      const fdelBtn = e.target.closest("[data-fdel-folder]");
+      if (fdelBtn) { e.stopPropagation(); openFolderDelete(findFolder(fdelBtn.dataset.fdelFolder)); return; }
+      if (e.target.closest("#listFolderDelete")) { if (S.folderId) openFolderDelete(findFolder(S.folderId)); return; }
+      if (e.target.closest("#listFolderRename")) { if (S.folderId) openFolderDialog({ mode: "edit", folder: findFolder(S.folderId) }); return; }
+      if (e.target.closest("#listCatDelete")) { openCategoryDelete(S.categoryId); return; }
       const row = e.target.closest(".file-row");
       if (row && row.dataset.doc) { openPreview(row.dataset.doc); return; }
       if (e.target.closest("#listUpload") || e.target.closest("#emptyUpload")) { openUploadModal(); return; }
-      if (e.target.closest("#listNewFolder")) { openFolderDialog({ mode: "add" }); return; }
+      if (e.target.closest("#listNewFolder")) { openFolderDialog({ mode: "add", parentId: S.folderId || null }); return; }
       const folderBtn = e.target.closest("[data-folder]");
       if (folderBtn && !e.target.closest(".folder-row")) { selectFolder(folderBtn.dataset.folder || null); return; }
     });
