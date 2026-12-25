@@ -66,15 +66,15 @@ button { cursor: pointer; }
 /* ─────────── 제출 카드 ─────────── */
 .submit-card {
   width: 100%;
-  max-width: 840px;
-  padding: 54px 62px 58px;
+  max-width: 880px;
+  padding: 54px 64px 58px;
 }
 .card-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 34px;
+  margin-bottom: 42px;
 }
 .app-title {
   margin: 0;
@@ -133,8 +133,8 @@ button { cursor: pointer; }
 }
 .field input { height: 58px; }
 .field textarea {
-  min-height: 96px;
-  resize: vertical;
+  min-height: 104px;
+  resize: none;
   line-height: 1.55;
 }
 .field input::placeholder,
