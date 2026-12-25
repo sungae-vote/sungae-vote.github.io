@@ -234,9 +234,15 @@ a { color: var(--blue); }
 .cat-children { display: flex; flex-direction: column; gap: 1px; }
 .group-row { color: var(--navy); font-weight: 600; }
 .group-row .folder-ico { color: var(--gold-2); }
-.folder-tools { display: none; gap: 2px; }
-.folder-row:hover .folder-tools, .folder-row.active .folder-tools { display: inline-flex; }
-.folder-tools .mini { padding: 0 3px; font-size: 10px; line-height: 16px; }
+/* 폴더 관리·삭제 버튼 — hover 없이 항상 보이고 터치에서도 누를 수 있게 */
+.folder-more {
+  flex: none; display: inline-grid; place-items: center;
+  width: 24px; height: 24px; padding: 0; margin: -2px -2px -2px 0;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
+  color: var(--muted);
+}
+.folder-more:hover, .folder-more:focus-visible { background: #fff; border-color: var(--line-2); color: var(--navy); }
+.folder-more .ic { width: 15px; height: 15px; fill: currentColor; stroke-width: 1.4; }
 .caret-gap { width: 13px; flex: none; }
 .folder-row .caret { cursor: pointer; }
 .folder-row .caret:hover { color: var(--blue); }
@@ -244,6 +250,46 @@ a { color: var(--blue); }
 
 .folder-dialog-cat { font-size: 12px; color: var(--navy); font-weight: 700; margin: 2px 0 8px; }
 .folder-dialog-hint { font-size: 11px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+
+/* 폴더 관리 메뉴 */
+.fm-head { display: flex; align-items: center; gap: 10px; padding: 2px 2px 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.fm-head > .ic { width: 26px; height: 26px; color: var(--gold-2); fill: rgba(245,179,1,.14); }
+.fm-head div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fm-head b { font-size: 13.5px; color: var(--navy); }
+.fm-head span { font-size: 11px; color: var(--muted); }
+.fm-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  border: 1px solid var(--line); background: #fff; border-radius: 9px;
+  padding: 10px 11px; margin-bottom: 6px;
+}
+.fm-item:hover { background: var(--gray-50); border-color: var(--line-2); }
+.fm-item .ic { width: 18px; height: 18px; color: var(--muted); }
+.fm-item span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fm-item b { font-size: 12.5px; color: var(--navy); }
+.fm-item em { font-style: normal; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.fm-item.danger { border-color: #F0CFCB; }
+.fm-item.danger:hover { background: #FDF3F2; }
+.fm-item.danger .ic, .fm-item.danger b { color: var(--danger); }
+
+/* 폴더 삭제 확인 */
+.fdel-target { display: flex; align-items: center; gap: 10px; padding: 10px 11px; background: var(--gray-50); border: 1px solid var(--line); border-radius: 9px; }
+.fdel-ico { width: 34px; height: 34px; border-radius: 9px; background: #FDF3F2; color: var(--danger); display: grid; place-items: center; flex: none; }
+.fdel-ico .ic { width: 18px; height: 18px; }
+.fdel-target div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fdel-target b { font-size: 13px; color: var(--navy); }
+.fdel-target span { font-size: 11px; color: var(--muted); }
+.fdel-counts { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 4px; }
+.fdel-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; background: #fff; }
+.fdel-chip b { color: var(--navy); }
+.fdel-chip .ic { width: 13px; height: 13px; }
+.fdel-opt { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; margin-bottom: 6px; background: #fff; cursor: pointer; }
+.fdel-opt:has(input:checked) { border-color: var(--blue); background: var(--blue-soft); }
+.fdel-opt input { margin-top: 2px; accent-color: var(--blue); flex: none; }
+.fdel-opt span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fdel-opt b { font-size: 12.5px; color: var(--navy); }
+.fdel-opt em { font-style: normal; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.fdel-empty { font-size: 12px; color: var(--muted); margin: 10px 0 0; }
+.fdel-note { font-size: 11px; color: var(--danger); margin: 8px 0 0; }
 .year-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 10px; max-height: 88px; overflow: auto; }
 .year-chips .ychip {
   font-size: 11px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px;
@@ -369,6 +415,14 @@ a { color: var(--blue); }
 .hub-tab.active { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 700; }
 .hub-tab .tab-n { font-size: 10.5px; opacity: .75; font-weight: 600; }
 .hub-tab .ic { width: 13px; height: 13px; }
+.hub-tab-wrap { display: inline-flex; align-items: center; gap: 2px; }
+.hub-tab-wrap .hub-tab { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+.hub-tab-more {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--muted);
+}
+.hub-tab-more:hover, .hub-tab-more:focus-visible { border-color: var(--line-2); color: var(--navy); background: var(--gray-50); }
+.hub-tab-more .ic { width: 14px; height: 14px; fill: currentColor; stroke-width: 1.4; }
 
 .list-toolbar {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -450,6 +504,8 @@ a { color: var(--blue); }
 .modal-head h3 { margin: 0; font-size: 14.5px; color: var(--navy); font-weight: 800; }
 .modal-body { padding: 14px 16px; overflow: auto; }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
+.modal-foot .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 700; }
+.modal-foot .btn.danger:hover { background: #A92C22; border-color: #A92C22; }
 .form { display: flex; flex-direction: column; gap: 6px; }
 .form-label { font-size: 11.5px; font-weight: 700; color: var(--muted); margin-top: 6px; }
 .input {
@@ -879,6 +935,15 @@ body.dragover-file .view-list, body.dragover-file .view-home { box-shadow: inset
   .modal { width: 100%; max-height: 88vh; }
   .modal-backdrop { padding: 10px; }
   .mobile-tabs { display: flex; }
+
+  /* 터치 화면: 폴더 관리 버튼을 더 크게 */
+  .folder-row { padding-top: 8px; padding-bottom: 8px; font-size: 13px; }
+  .folder-more { width: 34px; height: 34px; margin-right: -4px; }
+  .folder-more .ic { width: 18px; height: 18px; }
+  .hub-tab-more { width: 32px; height: 32px; }
+  .hub-tab-more .ic { width: 16px; height: 16px; }
+  .fm-item { padding: 12px 12px; }
+  .fdel-opt { padding: 11px 11px; }
 }
 @media (max-width: 420px) {
   .brand-text span { display: none; }

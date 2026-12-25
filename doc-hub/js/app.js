@@ -224,14 +224,15 @@
     const active = S.folderId === f.id && S.view === "list";
     const kids = store.foldersOf(f.category, f.id);
     const open = isFolderOpen(f.id);
-    return `<div class="folder-row${active ? " active" : ""}" data-folder="${f.id}" data-depth="${depth}" style="padding-left:${6 + depth * 11}px" role="button" tabindex="0" title="${U.esc(label || f.name)}">
+    const nm = U.esc(label || f.name);
+    return `<div class="folder-row${active ? " active" : ""}" data-folder="${f.id}" data-depth="${depth}" style="padding-left:${6 + depth * 11}px" role="button" tabindex="0" title="${nm}">
       ${kids.length
         ? `<svg class="ic caret ${open ? "open" : ""}" data-ftog="${f.id}"><use href="#i-chevron-right"/></svg>`
         : `<span class="caret-gap"></span>`}
       <svg class="ic folder-ico"><use href="#i-folder"/></svg>
-      <span class="folder-name">${U.esc(label || f.name)}</span>
+      <span class="folder-name">${nm}</span>
       <span class="folder-count">${countInFolder(f.category, f.id)}</span>
-      ${store.isStaff() ? `<span class="folder-tools"><button class="mini" data-fadd="${f.id}" title="하위 폴더 만들기">+</button><button class="mini" data-fren="${f.id}" title="이름 변경">✎</button><button class="mini" data-fmov="${f.id}" title="폴더 이동">↔</button><button class="mini" data-fdel="${f.id}" title="삭제">✕</button></span>` : ""}
+      ${store.isStaff() ? `<button type="button" class="folder-more" data-fmenu="${f.id}" title="폴더 관리·삭제" aria-label="${nm} 폴더 관리"><svg class="ic"><use href="#i-more"/></svg></button>` : ""}
     </div>`;
   };
 
@@ -364,6 +365,8 @@
       if (tgrp) { e.stopPropagation(); toggleOpen(tgrp.dataset.toggleGroup); return; }
       const ftog = e.target.closest("[data-ftog]");
       if (ftog) { e.stopPropagation(); toggleFolder(ftog.dataset.ftog); return; }
+      const fmenu = e.target.closest("[data-fmenu]");
+      if (fmenu) { e.stopPropagation(); openFolderMenu(findFolder(fmenu.dataset.fmenu)); return; }
       const add = e.target.closest("[data-fadd]");
       if (add) { e.stopPropagation(); openFolderDialog({ mode: "add", parentId: add.dataset.fadd }); return; }
       const ren = e.target.closest("[data-fren]");
@@ -468,21 +471,129 @@
     });
   };
 
-  const removeFolder = async (id) => {
-    const f = findFolder(id);
-    const kids = f ? store.foldersOf(f.category, f.id) : [];
-    const ok = await U.confirm(`‘${f ? f.name : "폴더"}’ 폴더를 삭제할까요?`
-      + (kids.length ? `\n하위 폴더 ${kids.length}개도 함께 삭제됩니다.` : "")
-      + "\n폴더 안의 문서는 삭제되지 않고 ‘폴더 없음’으로 남습니다.", "삭제");
-    if (!ok) return;
-    const ids = folderDescendants(id);
+  /* ---------------- 폴더 관리 메뉴 · 삭제 ---------------- */
+  /* 폴더 행 · 하위 폴더 탭 · 목록 상단의 ⋯ 버튼에서 여는 관리 메뉴 */
+  const openFolderMenu = (folder) => {
+    if (!folder) return;
+    const descIds = folderDescendants(folder.id);
+    const subCount = descIds.size - 1;
+    const docCount = store.docIndex.filter((d) => d.category === folder.category && d.folder_id && descIds.has(d.folder_id)).length;
+    const wrap = U.el("div", { class: "fm-menu" });
+    wrap.innerHTML = `
+      <div class="fm-head">
+        <svg class="ic"><use href="#i-folder"/></svg>
+        <div><b>${U.esc(folder.name)}</b><span>${U.esc(folderChain(folder.id).map((f) => f.name).join(" › "))} · 하위 폴더 ${subCount}개 · 문서 ${docCount}개</span></div>
+      </div>
+      <button type="button" class="fm-item" data-fm="add"><svg class="ic"><use href="#i-plus"/></svg><span><b>하위 폴더 만들기</b><em>이 폴더 안에 새 폴더를 만듭니다</em></span></button>
+      <button type="button" class="fm-item" data-fm="edit"><svg class="ic"><use href="#i-pencil"/></svg><span><b>이름 변경 · 위치 이동</b><em>폴더 이름을 바꾸거나 다른 폴더로 옮깁니다</em></span></button>
+      <button type="button" class="fm-item danger" data-fm="delete"><svg class="ic"><use href="#i-trash"/></svg><span><b>폴더 삭제</b><em>하위 폴더·문서는 어떻게 할지 다음 확인 화면에서 고릅니다</em></span></button>`;
+    wrap.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-fm]");
+      if (!b) return;
+      const act = b.dataset.fm;
+      U.closeModal();
+      setTimeout(() => {
+        const f = findFolder(folder.id) || folder;
+        if (act === "add") openFolderDialog({ mode: "add", parentId: f.id });
+        else if (act === "edit") openFolderDialog({ mode: "edit", folder: f });
+        else if (act === "delete") openFolderDelete(f);
+      }, 220);
+    });
+    U.modal({ title: "폴더 관리", body: wrap, buttons: [{ label: "닫기", value: null }] });
+  };
+
+  /* 폴더 삭제 확인 — 안에 있는 하위 폴더·문서 수를 보여 주고 처리 방법을 고르게 한다 */
+  const openFolderDelete = (folder) => {
+    if (!folder) return;
+    const c = cat(folder.category);
+    const parent = folder.parent_id ? findFolder(folder.parent_id) : null;
+    const parentName = parent ? `‘${U.esc(parent.name)}’ 폴더` : `‘${U.esc(c.short)}’ 분류 바로 아래`;
+    const ids = folderDescendants(folder.id);
+    const subCount = ids.size - 1;
+    const directDocs = store.docIndex.filter((d) => d.category === folder.category && d.folder_id === folder.id);
+    const descDocs = store.docIndex.filter((d) => d.category === folder.category && d.folder_id && ids.has(d.folder_id));
+    const subDocs = descDocs.length - directDocs.length;
+    const hasContent = subCount > 0 || descDocs.length > 0;
+    const pathLabel = folderChain(folder.id).map((f) => f.name).join(" › ");
+
+    let optionsHTML = "";
+    if (hasContent) {
+      const keepDesc = [
+        subCount ? `하위 폴더 ${subCount}개를 ${parentName}로 옮깁니다. 하위 폴더 안의 문서 ${subDocs}개는 그대로 유지됩니다.` : "",
+        directDocs.length ? `이 폴더에 바로 있던 문서 ${directDocs.length}개도 ${parentName}로 옮깁니다.` : "",
+        "아무것도 삭제되지 않습니다."
+      ].filter(Boolean).join(" ");
+      const cascadeDesc = [
+        `이 폴더${subCount ? `와 하위 폴더 ${subCount}개` : ""}가 모두 삭제됩니다.`,
+        descDocs.length ? `안에 있던 문서 ${descDocs.length}개는 삭제되지 않고 ‘폴더 없음’으로 남습니다(분류 전체 목록에서 볼 수 있음).` : "안에 문서는 없습니다."
+      ].join(" ");
+      optionsHTML = `
+        <label class="fdel-opt">
+          <input type="radio" name="fdelMode" value="keep" checked>
+          <span><b>하위 항목은 남기고 이 폴더만 삭제</b><em>${keepDesc}</em></span>
+        </label>
+        <label class="fdel-opt">
+          <input type="radio" name="fdelMode" value="cascade">
+          <span><b>하위 폴더까지 함께 삭제</b><em>${cascadeDesc}</em></span>
+        </label>`;
+    }
+
+    const body = U.el("div", { class: "form fdel-form" });
+    body.innerHTML = `
+      <div class="fdel-target">
+        <span class="fdel-ico"><svg class="ic"><use href="#i-trash"/></svg></span>
+        <div><b>‘${U.esc(folder.name)}’ 폴더를 삭제할까요?</b><span>${c.id}. ${U.esc(c.short)}${pathLabel ? " › " + U.esc(pathLabel) : ""}</span></div>
+      </div>
+      <div class="fdel-counts">
+        <span class="fdel-chip"><svg class="ic"><use href="#i-folder"/></svg>하위 폴더 <b>${subCount}</b>개</span>
+        <span class="fdel-chip"><svg class="ic"><use href="#i-doc"/></svg>문서 <b>${descDocs.length}</b>개</span>
+      </div>
+      ${hasContent
+        ? `<p class="form-label">하위 항목 처리</p>${optionsHTML}`
+        : `<p class="fdel-empty">이 폴더는 비어 있습니다. 하위 폴더나 문서가 없습니다.</p>`}
+      <p class="fdel-note">삭제한 폴더는 되돌릴 수 없습니다.</p>`;
+
+    U.modal({
+      title: "폴더 삭제",
+      body,
+      buttons: [
+        { label: "취소", value: null },
+        { label: "폴더 삭제", danger: true, value: "del", onClick: async () => {
+            const sel = body.querySelector('input[name="fdelMode"]:checked');
+            const mode = sel ? sel.value : "cascade";
+            return await executeFolderDelete(folder, mode);
+          } }
+      ]
+    });
+  };
+
+  const executeFolderDelete = async (folder, mode) => {
+    const f = findFolder(folder.id) || folder;
+    const parentId = f.parent_id || null;
+    const ids = folderDescendants(f.id);
     try {
-      await store.deleteFolder(id);
-      if (S.folderId && ids.has(S.folderId)) S.folderId = null;
+      if (mode === "keep") {
+        /* 하위 폴더는 상위 폴더로, 이 폴더의 문서는 상위 폴더(또는 폴더 없음)로 옮긴 뒤 빈 폴더만 삭제한다 */
+        await store.moveChildFolders(f.id, parentId);
+        await store.moveDocsInFolder(f.id, parentId);
+        await store.deleteFolder(f.id);
+      } else {
+        /* DB 의 ON DELETE CASCADE(하위 폴더) · ON DELETE SET NULL(문서는 ‘폴더 없음’으로 남김) */
+        await store.deleteFolder(f.id);
+      }
+      if (S.folderId && ids.has(S.folderId)) { S.folderId = null; saveLoc(); }
       await store.loadDocIndex();
       renderTree(); renderRecent(); renderCurrent();
-      U.toast("폴더를 삭제했습니다.");
-    } catch (e) { U.toast("삭제 실패: " + e.message, "error"); }
+      U.toast(mode === "keep"
+        ? `폴더를 삭제했습니다. 안에 있던 하위 항목은 상위 폴더로 옮겨 두었습니다.`
+        : "폴더와 하위 폴더를 삭제했습니다.");
+      return true;
+    } catch (e) { U.toast("삭제 실패: " + e.message, "error"); return false; }
+  };
+
+  const removeFolder = (id) => {
+    const f = findFolder(id);
+    if (f) openFolderDelete(f);
   };
 
   /* ---------------- 최근 문서 ---------------- */
@@ -678,19 +789,23 @@
       subHTML = `${U.esc(c.desc)}${rows.length ? " · <b>" + rows.length + "</b>개 파일" : ""}${totalSize ? " · " + U.bytes(totalSize) : ""}`;
     }
 
-    /* 하위 폴더 탭 */
+    /* 하위 폴더 탭 (폴더마다 ⋯ 관리·삭제 버튼 포함) */
     let tabs = "";
     if (!searching && !allMode) {
       const rootTabs = folder ? store.foldersOf(c.id, folder.id) : store.foldersOf(c.id, null);
       const totalInCat = store.docIndex.filter((d) => d.category === c.id && inYear(d)).length;
+      const folderTab = (f) => `<span class="hub-tab-wrap">
+          <button class="hub-tab" data-folder="${f.id}"><svg class="ic"><use href="#i-folder"/></svg>${U.esc(f.name)}<span class="tab-n">${countInFolder(c.id, f.id)}</span></button>
+          ${store.isStaff() ? `<button type="button" class="hub-tab-more" data-fmenu="${f.id}" title="${U.esc(f.name)} 폴더 관리·삭제" aria-label="${U.esc(f.name)} 폴더 관리"><svg class="ic"><use href="#i-more"/></svg></button>` : ""}
+        </span>`;
       tabs += folder
-        ? `<button class="hub-tab${S.folderId === (folder.parent_id || "") && !folder.parent_id ? "" : ""}" data-folder="${folder.parent_id || ""}"><svg class="ic"><use href="#i-chevron-left"/></svg>${folder.parent_id ? "상위 폴더" : "분류 전체"}</button>`
+        ? `<button class="hub-tab" data-folder="${folder.parent_id || ""}"><svg class="ic"><use href="#i-chevron-left"/></svg>${folder.parent_id ? "상위 폴더" : "분류 전체"}</button>`
         : `<button class="hub-tab active" data-folder="">전체 <span class="tab-n">${totalInCat}</span></button>`;
       if (!folder) {
-        tabs += rootTabs.map((f) => `<button class="hub-tab" data-folder="${f.id}"><svg class="ic"><use href="#i-folder"/></svg>${U.esc(f.name)}<span class="tab-n">${countInFolder(c.id, f.id)}</span></button>`).join("");
+        tabs += rootTabs.map(folderTab).join("");
       } else {
         if (rootTabs.length) tabs += `<span class="hub-tab" style="pointer-events:none;background:transparent;border-style:dashed;color:var(--muted-2)">하위 폴더 ${rootTabs.length}</span>`;
-        tabs += rootTabs.map((f) => `<button class="hub-tab" data-folder="${f.id}"><svg class="ic"><use href="#i-folder"/></svg>${U.esc(f.name)}<span class="tab-n">${countInFolder(c.id, f.id)}</span></button>`).join("");
+        tabs += rootTabs.map(folderTab).join("");
       }
     }
 
@@ -737,6 +852,7 @@
           <p>${subHTML}</p>
         </div>
         <div class="hub-actions">
+          ${!searching && !allMode && folder && store.isStaff() ? `<button class="btn" id="listFolderMenu" data-fmenu="${folder.id}"><svg class="ic"><use href="#i-more"/></svg>이 폴더 관리</button>` : ""}
           ${!searching && !allMode && store.isActive() && store.isStaff() ? `<button class="btn" id="listNewFolder"><svg class="ic"><use href="#i-plus"/></svg>새 폴더</button>` : ""}
           <button class="btn primary" id="listUpload"><svg class="ic"><use href="#i-upload"/></svg>문서 올리기</button>
         </div>
@@ -1598,12 +1714,14 @@ img{max-width:100%}
         else if (act === "delete") deleteDoc(doc);
         return;
       }
+      const fmenuBtn = e.target.closest("[data-fmenu]");
+      if (fmenuBtn) { e.stopPropagation(); openFolderMenu(findFolder(fmenuBtn.dataset.fmenu)); return; }
       const row = e.target.closest(".file-row");
       if (row && row.dataset.doc) { openPreview(row.dataset.doc); return; }
-      const folderBtn = e.target.closest("[data-folder]");
-      if (folderBtn && !e.target.closest(".folder-row")) { selectFolder(folderBtn.dataset.folder || null); return; }
       if (e.target.closest("#listUpload") || e.target.closest("#emptyUpload")) { openUploadModal(); return; }
       if (e.target.closest("#listNewFolder")) { openFolderDialog({ mode: "add" }); return; }
+      const folderBtn = e.target.closest("[data-folder]");
+      if (folderBtn && !e.target.closest(".folder-row")) { selectFolder(folderBtn.dataset.folder || null); return; }
     });
     $("#viewList").addEventListener("change", (e) => {
       if (e.target.id === "chkIncludeSub") { S.includeSub = e.target.checked; renderList(); }

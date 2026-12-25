@@ -114,6 +114,22 @@
     await S.loadFolders();
   };
 
+  /* 폴더를 지우기 전에 하위 폴더를 다른 상위 폴더로 옮긴다 */
+  S.moveChildFolders = async (parentId, newParentId) => {
+    const { data, error } = await sb.from("hub_folders")
+      .update({ parent_id: newParentId || null }).eq("parent_id", parentId).select("id");
+    if (error) throw error;
+    return (data || []).length;
+  };
+
+  /* 한 폴더에 바로 들어 있는 문서들을 다른 폴더(또는 폴더 없음)로 옮긴다 */
+  S.moveDocsInFolder = async (fromFolderId, toFolderId) => {
+    const { data, error } = await sb.from("hub_documents")
+      .update({ folder_id: toFolderId || null }).eq("folder_id", fromFolderId).select("id");
+    if (error) throw error;
+    return (data || []).length;
+  };
+
   S.ensureDefaultFolders = async () => {
     if (!S.isActive()) return false;
     const byCat = {};
