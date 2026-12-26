@@ -307,6 +307,45 @@ button { cursor: pointer; }
 .gate-err { margin-bottom: 10px; }
 .gate-btn { height: 52px; margin-top: 16px; font-size: 17px; }
 .gate-back { margin-top: 18px; }
+
+/* ─────────── 얼굴 인식(생체인증) ─────────── */
+.bio-login-wrap { margin: 0 0 2px; }
+.bio-login-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 54px;
+  border: 1.5px solid var(--blue);
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.1px;
+  transition: background .15s, border-color .15s, opacity .15s;
+}
+.bio-login-btn:hover { background: #dcebfa; }
+.bio-login-btn:active { background: #cfe3f8; }
+.bio-login-btn:disabled { opacity: .6; cursor: default; }
+.bio-login-btn .bio-ico { flex: none; }
+.bio-gate-msg { margin: 8px 2px 0; font-size: 13px; font-weight: 600; color: var(--danger); line-height: 1.45; text-align: left; }
+.bio-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.bio-or::before, .bio-or::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
+.bio-note { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.bio-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.set-group .bio-actions .btn { margin-top: 12px; padding: 10px 16px; font-size: 14px; }
+.bio-msg { margin: 10px 0 0; font-size: 13px; font-weight: 600; color: var(--danger); line-height: 1.45; }
+.bio-msg.ok { color: var(--ok); }
 .shake { animation: shake .3s ease; }
 @keyframes shake {
   0%, 100% { transform: translateX(0); }
@@ -386,6 +425,78 @@ button { cursor: pointer; }
 
 .list-meta { margin: 0 2px 10px; font-size: 13.5px; color: var(--muted); }
 
+/* ─────────── 월별 보기 바 ─────────── */
+.month-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 12px;
+}
+.month-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1.5px solid var(--line-soft);
+  background: #fff;
+  color: var(--body);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .03);
+  transition: border-color .15s, background .15s, box-shadow .15s, color .15s;
+}
+.month-chip:hover { border-color: #c8d3de; }
+.month-chip .mc-count { font-weight: 700; color: var(--muted); }
+.month-chip.active {
+  border-color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--blue-dark);
+  box-shadow: 0 0 0 3px var(--blue-ring);
+}
+.month-chip.active .mc-count { color: var(--blue-dark); }
+
+.month-group { display: flex; flex-direction: column; gap: 12px; }
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 4px 0;
+}
+.month-title {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 7px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.3px;
+  color: var(--ink);
+}
+.month-title .month-count { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.month-print-btn {
+  flex: none;
+  border: 1.5px solid var(--line);
+  background: #fff;
+  color: var(--body);
+  border-radius: 9px;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.month-print-btn:hover { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-dark); }
+.month-items { display: flex; flex-direction: column; gap: 12px; }
+
+.btn.print-solid { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.print-solid:hover { background: var(--blue-dark); border-color: var(--blue-dark); }
+.btn:disabled { opacity: .45; cursor: default; }
+
 .admin-list { display: flex; flex-direction: column; gap: 14px; }
 .item {
   background: #fff;
@@ -454,7 +565,7 @@ button { cursor: pointer; }
   white-space: pre-wrap;
   word-break: break-word;
 }
-.item-txt.empty { color: #a5adb6; }
+.item-txt.none-txt { color: #a5adb6; }
 .item-actions {
   display: flex;
   align-items: center;
@@ -610,6 +721,142 @@ button { cursor: pointer; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: #a5302a; }
 
+/* ─────────── 인쇄 미리보기 모달 ─────────── */
+.modal-print {
+  width: 100%;
+  max-width: 900px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  overflow: hidden;
+}
+.print-head { flex: none; align-items: flex-start; gap: 12px; padding: 18px 22px 0; }
+.print-head-txt { min-width: 0; }
+.print-head h2 { font-size: 19px; }
+.print-scope { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); word-break: break-word; }
+.print-options {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 12px 22px;
+}
+.print-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--body); cursor: pointer; }
+.print-opt input { width: 16px; height: 16px; margin: 0; accent-color: var(--blue); }
+.print-hint { font-size: 12px; color: var(--muted); }
+.print-preview-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+  background: #dfe3e8;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  -webkit-overflow-scrolling: touch;
+}
+.print-preview-frame { position: relative; flex: none; overflow: hidden; background: #fff; box-shadow: 0 3px 14px rgba(15, 23, 32, .22); }
+#printPreviewPage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 14mm;
+  background: #fff;
+  transform-origin: top left;
+}
+.print-actions {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--line-soft);
+}
+.print-actions .btn { padding: 10px 18px; font-size: 15px; }
+
+/* ─────────── A4 인쇄 문서 스타일 (미리보기·실제 인쇄 공용) ─────────── */
+.print-root { display: none; }
+.print-doc {
+  font-family: var(--font);
+  color: #111;
+  font-size: 10pt;
+  line-height: 1.5;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.pd-head { margin: 0 0 14pt; padding-bottom: 9pt; border-bottom: 1.6pt solid #1f2328; }
+.pd-title { margin: 0; font-size: 18pt; font-weight: 800; letter-spacing: -.4pt; line-height: 1.25; color: #111; }
+.pd-title-sub { font-size: 12pt; font-weight: 700; color: #445; }
+.pd-meta { margin: 6pt 0 0; font-size: 8.8pt; color: #444; line-height: 1.55; }
+.pd-meta strong { color: #111; }
+.pd-filter { margin: 3pt 0 0; font-size: 8.5pt; color: #6b7280; }
+.pd-empty { margin: 24pt 0; text-align: center; font-size: 10pt; color: #6b7280; }
+.pd-month { margin: 0 0 12pt; }
+.pd-month.new-page { break-before: page; page-break-before: always; }
+.pd-month-title {
+  display: flex;
+  align-items: baseline;
+  gap: 5pt;
+  margin: 0 0 7pt;
+  padding: 4pt 8pt;
+  border-left: 3pt solid var(--blue);
+  background: #eef3f9;
+  font-size: 12.5pt;
+  font-weight: 800;
+  color: #14395e;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.pd-month-count { font-size: 9pt; font-weight: 600; color: #445; }
+.pd-item {
+  margin: 0 0 8pt;
+  padding: 8pt 10pt 9pt;
+  border: 0.8pt solid #c7ced6;
+  border-radius: 3pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.pd-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3pt 9pt;
+  padding-bottom: 5pt;
+  margin-bottom: 6pt;
+  border-bottom: 0.5pt solid #e1e5ea;
+  font-size: 8.4pt;
+  color: #444;
+}
+.pd-no { font-size: 9pt; font-weight: 800; color: #1a63a6; }
+.pd-author { font-size: 9pt; font-weight: 700; color: #111; }
+.pd-date { font-size: 8.4pt; color: #555; }
+.pd-status { margin-left: auto; padding: 1pt 7pt; border-radius: 999pt; font-size: 7.8pt; font-weight: 700; }
+.pd-item-title { margin: 0 0 5pt; font-size: 12pt; font-weight: 800; line-height: 1.35; color: #111; word-break: break-word; }
+.pd-field { display: grid; grid-template-columns: 56pt 1fr; column-gap: 7pt; align-items: start; }
+.pd-field + .pd-field { margin-top: 4pt; }
+.pd-field dt { padding-top: 1.5pt; font-size: 8.4pt; font-weight: 700; line-height: 1.45; color: #6b7280; }
+.pd-field dd { margin: 0; font-size: 9.8pt; line-height: 1.55; color: #1f2328; white-space: pre-wrap; word-break: break-word; }
+.pd-field dd.none { color: #9aa2ab; }
+
+@media print {
+  @page { size: A4 portrait; margin: 14mm; }
+  html, body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body.print-ready > *:not(#printRoot) { display: none !important; }
+  body.print-ready #printRoot { display: block !important; }
+  body.print-ready #printRoot .pd-item { break-inside: avoid; page-break-inside: avoid; }
+  body.print-ready #printRoot .pd-month.new-page { break-before: page; page-break-before: always; }
+  body.print-ready #printRoot .pd-month-title { break-after: avoid; page-break-after: avoid; }
+}
+
 /* ─────────── 모바일 ─────────── */
 @media (max-width: 720px) {
   .view-submit { padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); align-items: center; }
@@ -633,6 +880,20 @@ button { cursor: pointer; }
   .stat { padding: 9px 2px 8px; border-radius: 11px; }
   .stat .stat-n { font-size: 19px; }
   .stat .stat-l { font-size: 11.5px; }
+  .month-bar { gap: 6px; margin-bottom: 10px; }
+  .month-chip { padding: 6px 11px; font-size: 12.5px; }
+  .month-head { padding: 0 2px; }
+  .month-title { font-size: 15.5px; }
+  .month-title .month-count { font-size: 12px; }
+  .month-print-btn { padding: 5px 9px; font-size: 12px; }
+  .modal.print-modal { padding: 8px; }
+  .modal-print { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); }
+  .print-head { padding: 14px 14px 0; }
+  .print-head h2 { font-size: 17px; }
+  .print-options { padding: 10px 14px; gap: 3px 10px; }
+  .print-preview-viewport { padding: 8px; }
+  .print-actions { padding: 10px 14px 12px; }
+  .print-actions .btn { flex: 1; padding: 10px 12px; }
   .toolbar { flex-wrap: wrap; }
   .search-wrap { flex: 1 1 100%; }
   .toolbar .btn { flex: 1; height: 42px; }

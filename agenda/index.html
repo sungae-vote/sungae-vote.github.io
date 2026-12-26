@@ -10,12 +10,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="안건 제출">
-<link rel="manifest" href="manifest.webmanifest?v=20261226b">
+<link rel="manifest" href="manifest.webmanifest?v=20261226c">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=20261226b">
+<link rel="stylesheet" href="styles.css?v=20261226c">
 <script src="vendor/supabase-js.min.js"></script>
-<script src="config.js?v=20261226b"></script>
+<script src="config.js?v=20261226c"></script>
 </head>
 <body>
 
@@ -84,7 +84,24 @@
   <!-- PIN 입력 -->
   <section id="adminGate" class="card gate-card">
     <h1 class="gate-title">관리자</h1>
-    <p class="gate-sub">관리자 PIN을 입력해 주세요.</p>
+    <p class="gate-sub" id="gateSub">관리자 PIN을 입력해 주세요.</p>
+    <div id="bioLoginWrap" class="bio-login-wrap" hidden>
+      <button id="btnBioLogin" class="bio-login-btn" type="button">
+        <svg class="bio-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+             stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 8.5V6.8A2.8 2.8 0 0 1 6.8 4h1.7"/>
+          <path d="M15.5 4h1.7A2.8 2.8 0 0 1 20 6.8v1.7"/>
+          <path d="M20 15.5v1.7a2.8 2.8 0 0 1-2.8 2.8h-1.7"/>
+          <path d="M8.5 20H6.8A2.8 2.8 0 0 1 4 17.2v-1.7"/>
+          <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/>
+          <circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/>
+          <path d="M8.5 14.6c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/>
+        </svg>
+        <span id="btnBioLoginTxt">얼굴 인식(Face ID)으로 열기</span>
+      </button>
+      <p id="bioGateMsg" class="bio-gate-msg" hidden></p>
+      <p class="bio-or"><span>또는 PIN 입력</span></p>
+    </div>
     <form id="pinForm" novalidate autocomplete="off">
       <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
              maxlength="8" placeholder="PIN" aria-label="관리자 PIN" autocomplete="off">
@@ -104,12 +121,16 @@
       <div class="dash-actions">
         <button id="btnBackSubmit" class="btn ghost" type="button">제출 화면으로</button>
         <button id="btnSettings" class="btn ghost" type="button">설정</button>
+        <button id="btnPrintAll" class="btn print-solid" type="button">전체 월별 인쇄</button>
+        <button id="btnPrintMonth" class="btn ghost" type="button" disabled>이 달 문서 인쇄</button>
         <button id="btnCsv" class="btn ghost" type="button">CSV 내보내기</button>
         <button id="btnLock" class="btn ghost" type="button">잠금</button>
       </div>
     </header>
 
     <div class="stats" id="stats" role="tablist" aria-label="상태별 안건 수"></div>
+
+    <div class="month-bar" id="monthBar" role="tablist" aria-label="월별 보기"></div>
 
     <div class="toolbar">
       <div class="search-wrap">
@@ -167,6 +188,46 @@
         <p class="field-err" id="setPinErr" hidden></p>
         <button id="btnSavePin" class="btn ghost" type="button">PIN 변경</button>
       </div>
+
+      <hr class="set-hr">
+
+      <div class="set-group">
+        <h3 class="set-h3">얼굴 인식 / 생체인증 잠금 해제</h3>
+        <p class="set-desc" id="bioDesc">이 기기에서 얼굴 인식(Face ID / Touch ID / Windows Hello)으로 관리자 화면을 열 수 있는지 확인하는 중입니다.</p>
+        <p class="bio-note">이 기기에서만 사용 · PIN 변경 시 다시 등록</p>
+        <div class="bio-actions">
+          <button id="btnBioRegister" class="btn btn-primary-solid" type="button" hidden>얼굴 인식(Face ID) 등록</button>
+          <button id="btnBioRemove" class="btn ghost" type="button" hidden>이 기기에서 얼굴 인식 해제</button>
+        </div>
+        <p id="bioMsg" class="bio-msg" hidden></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ───────────── 인쇄 미리보기 모달 ───────────── -->
+<div id="printModal" class="modal print-modal" hidden role="dialog" aria-modal="true" aria-labelledby="printModalTitle">
+  <div class="modal-backdrop" data-close="printModal"></div>
+  <div class="modal-dialog modal-print">
+    <div class="modal-head print-head">
+      <div class="print-head-txt">
+        <h2 id="printModalTitle">인쇄 미리보기</h2>
+        <p id="printScope" class="print-scope"></p>
+      </div>
+      <button class="icon-btn" type="button" data-close="printModal" aria-label="닫기">✕</button>
+    </div>
+    <div class="print-options">
+      <label class="print-opt"><input id="optPagePerMonth" type="checkbox"> <span>월마다 새 페이지에서 시작</span></label>
+      <span class="print-hint">A4 세로 · 검색창·버튼 등은 빠지고 안건 문서만 출력됩니다.</span>
+    </div>
+    <div id="printPreviewViewport" class="print-preview-viewport">
+      <div id="printPreviewFrame" class="print-preview-frame">
+        <div id="printPreviewPage" class="print-doc"></div>
+      </div>
+    </div>
+    <div class="print-actions">
+      <button class="btn ghost" type="button" data-close="printModal">닫기</button>
+      <button id="btnDoPrint" class="btn btn-primary-solid" type="button">인쇄 / PDF 저장</button>
     </div>
   </div>
 </div>
@@ -187,6 +248,9 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=20261226b"></script>
+<!-- 인쇄 전용 출력 루트 (화면에는 숨김, @media print 에서만 표시) -->
+<div id="printRoot" class="print-root print-doc" aria-hidden="true"></div>
+
+<script src="app.js?v=20261226c"></script>
 </body>
 </html>

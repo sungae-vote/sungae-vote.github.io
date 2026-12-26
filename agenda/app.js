@@ -30,10 +30,15 @@
       authed: false,
       items: [],
       filter: "전체",
+      month: "전체",
       search: "",
       loading: false,
       timer: null,
       dirty: {}
+    },
+    print: {
+      month: "전체",
+      pagePerMonth: false
     }
   };
 
@@ -69,6 +74,18 @@
     if (isNaN(d.getTime())) return "";
     return pad(d.getMonth() + 1, 2) + "." + pad(d.getDate(), 2) + " " +
            pad(d.getHours(), 2) + ":" + pad(d.getMinutes(), 2);
+  }
+  function monthKeyOf(iso) {
+    var d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return "";
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1, 2);
+  }
+  function monthLabel(key) {
+    if (!key || key === "전체") return "전체";
+    var p = String(key).split("-");
+    var y = parseInt(p[0], 10), m = parseInt(p[1], 10);
+    if (isNaN(y) || isNaN(m)) return String(key);
+    return y + "년 " + m + "월";
   }
   function isPinMismatch(err) {
     return !!(err && String(err.message || "").indexOf("PIN_MISMATCH") !== -1);
@@ -123,6 +140,7 @@
     if (msg) $("pinErr").textContent = msg;
     $("pinInput").value = "";
     $("pinInput").classList.remove("invalid");
+    refreshGateBio();
     setTimeout(function () { try { $("pinInput").focus(); } catch (e) {} }, 60);
   }
   function showDash() {
@@ -307,6 +325,215 @@
     });
   }
 
+  /* ───────────── 관리자: 얼굴 인식(WebAuthn 생체인증) · 이 기기 전용 ───────────── */
+  var BIO_KEY = "agenda_bio_v1";
+  var BIO_ERR_DEFAULT = "얼굴 인식에 실패했습니다. PIN으로 입력해 주세요.";
+
+  function bioSupported() {
+    return !!(window.PublicKeyCredential && navigator.credentials &&
+      typeof navigator.credentials.create === "function" &&
+      typeof navigator.credentials.get === "function");
+  }
+  function bioPlatformCheck() {
+    if (!bioSupported() || !window.isSecureContext) return Promise.resolve(false);
+    try {
+      if (typeof window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable !== "function") {
+        return Promise.resolve(false);
+      }
+      return window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()
+        .then(function (v) { return !!v; })
+        .catch(function () { return false; });
+    } catch (e) { return Promise.resolve(false); }
+  }
+  function b64urlEncode(buf) {
+    var bytes = new Uint8Array(buf), s = "";
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function b64urlDecode(str) {
+    var s = String(str).replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    var bin = atob(s), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  function randomBytes(n) {
+    var a = new Uint8Array(n);
+    var c = window.crypto || window.msCrypto;
+    if (c && c.getRandomValues) c.getRandomValues(a);
+    else for (var i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256);
+    return a;
+  }
+  function loadBio() {
+    try {
+      var raw = localStorage.getItem(BIO_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.id || !o.pin) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function saveBio(o) {
+    try { localStorage.setItem(BIO_KEY, JSON.stringify(o)); return true; } catch (e) { return false; }
+  }
+  function clearBio() { try { localStorage.removeItem(BIO_KEY); } catch (e) {} }
+
+  function bioErrText(err) {
+    var n = err && err.name ? String(err.name) : "";
+    if (n === "NotAllowedError" || n === "AbortError") return "얼굴 인식이 취소되었거나 일치하지 않습니다. PIN으로 입력해 주세요.";
+    if (n === "NotSupportedError") return "이 기기에서는 얼굴 인식을 사용할 수 없습니다. PIN으로 입력해 주세요.";
+    if (n === "SecurityError") return "얼굴 인식은 보안 연결(HTTPS)에서만 사용할 수 있습니다.";
+    if (n === "InvalidStateError") return "이 기기에 이미 등록된 인증 정보가 있습니다. 해제 후 다시 등록해 주세요.";
+    if (n === "ConstraintError") return "이 기기에 화면 잠금(생체인증)이 설정되어 있어야 등록할 수 있습니다.";
+    if (n === "StorageError") return "이 브라우저에 인증 정보를 저장하지 못했습니다.";
+    return BIO_ERR_DEFAULT;
+  }
+
+  function setBioMsg(text, ok) {
+    var m = $("bioMsg");
+    if (!m) return;
+    if (!text) { m.hidden = true; m.textContent = ""; m.className = "bio-msg"; return; }
+    m.textContent = text;
+    m.className = "bio-msg" + (ok ? " ok" : "");
+    m.hidden = false;
+  }
+
+  function refreshBioSettings() {
+    var desc = $("bioDesc"), reg = $("btnBioRegister"), rem = $("btnBioRemove");
+    if (!desc) return;
+    var bio = loadBio();
+    if (bio) {
+      desc.textContent = "이 기기에 얼굴 인식이 등록되어 있습니다. 관리자 화면에서 PIN 대신 얼굴 인식으로 열 수 있습니다.";
+      reg.hidden = true;
+      rem.hidden = false;
+      return;
+    }
+    rem.hidden = true;
+    bioPlatformCheck().then(function (ok) {
+      if (loadBio()) return;
+      if (ok) {
+        desc.textContent = "이 기기에서 관리자 화면을 열 때 PIN 대신 얼굴 인식(Face ID / Touch ID / Windows Hello)으로 잠금을 풀 수 있습니다.";
+        reg.hidden = false;
+      } else {
+        desc.textContent = "이 브라우저·기기에서는 얼굴 인식(생체인증)을 지원하지 않습니다. PIN으로 계속 사용해 주세요.";
+        reg.hidden = true;
+      }
+    });
+  }
+
+  function registerBio() {
+    var pin = state.admin.pin;
+    if (!pin) { setBioMsg("먼저 PIN으로 관리자 화면에 들어와 주세요."); return; }
+    if (!bioSupported() || !window.isSecureContext) {
+      setBioMsg("이 브라우저·기기에서는 얼굴 인식을 지원하지 않습니다.");
+      return;
+    }
+    var btn = $("btnBioRegister");
+    var label = btn.textContent;
+    setBioMsg("");
+    btn.disabled = true;
+    btn.textContent = "얼굴 인식 등록 중...";
+    // iOS Safari 호환을 위해 credential 생성은 클릭(사용자 제스처) 안에서 즉시 호출
+    navigator.credentials.create({
+      publicKey: {
+        challenge: randomBytes(32),
+        rp: { name: "자치회 안건 제출", id: location.hostname },
+        user: { id: randomBytes(16), name: "agenda-admin", displayName: "자치회 관리자" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+        timeout: 60000,
+        attestation: "none"
+      }
+    }).then(function (cred) {
+      if (!cred || !cred.rawId) throw { name: "NotAllowedError" };
+      var ok = saveBio({ id: b64urlEncode(cred.rawId), pin: pin, addedAt: new Date().toISOString() });
+      if (!ok) throw { name: "StorageError" };
+      refreshBioSettings();
+      setBioMsg("이 기기에 얼굴 인식을 등록했습니다.", true);
+      toast("얼굴 인식을 등록했습니다.");
+    }).catch(function (err) {
+      setBioMsg(bioErrText(err));
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = label;
+      refreshGateBio();
+    });
+  }
+
+  function removeBio() {
+    clearBio();
+    refreshBioSettings();
+    setBioMsg("이 기기에서 얼굴 인식을 해제했습니다.", true);
+    toast("이 기기에서 얼굴 인식을 해제했습니다.");
+    refreshGateBio();
+  }
+
+  function refreshGateBio() {
+    var bio = loadBio();
+    var wrap = $("bioLoginWrap"), sub = $("gateSub"), msg = $("bioGateMsg");
+    if (!wrap) return;
+    if (msg) { msg.hidden = true; msg.textContent = ""; }
+    if (bio && bioSupported()) {
+      wrap.hidden = false;
+      if (sub) sub.textContent = "얼굴 인식으로 열거나 관리자 PIN을 입력해 주세요.";
+    } else {
+      wrap.hidden = true;
+      if (sub) sub.textContent = "관리자 PIN을 입력해 주세요.";
+    }
+    var btn = $("btnBioLogin");
+    if (btn) { btn.disabled = false; $("btnBioLoginTxt").textContent = "얼굴 인식(Face ID)으로 열기"; }
+  }
+
+  function bioGateErr(text) {
+    var m = $("bioGateMsg");
+    if (!m) return;
+    if (!text) { m.hidden = true; m.textContent = ""; return; }
+    m.textContent = text;
+    m.hidden = false;
+  }
+
+  function loginWithBio() {
+    var bio = loadBio();
+    if (!bio) { refreshGateBio(); return; }
+    if (!bioSupported()) { bioGateErr("이 브라우저에서는 얼굴 인식을 사용할 수 없습니다. PIN으로 입력해 주세요."); return; }
+    var btn = $("btnBioLogin"), txt = $("btnBioLoginTxt"), old = txt.textContent;
+    bioGateErr("");
+    btn.disabled = true;
+    txt.textContent = "얼굴 확인 중...";
+    function done() { btn.disabled = false; txt.textContent = old; }
+    // 사용자 제스처 안에서 즉시 호출
+    navigator.credentials.get({
+      publicKey: {
+        challenge: randomBytes(32),
+        rpId: location.hostname,
+        allowCredentials: [{ type: "public-key", id: b64urlDecode(bio.id) }],
+        userVerification: "required",
+        timeout: 60000
+      }
+    }).then(function (cred) {
+      if (!cred) throw { name: "NotAllowedError" };
+      txt.textContent = "PIN 확인 중...";
+      return sb.rpc("agenda_admin_verify", { p_pin: bio.pin }).then(
+        function (res) { return { ok: !res.error && res.data === true }; },
+        function () { return { net: true }; }
+      );
+    }).then(function (r) {
+      if (r && r.net) { bioGateErr("확인하지 못했습니다. 인터넷 연결을 확인해 주세요."); return; }
+      if (r && r.ok) {
+        state.admin.pin = bio.pin;
+        try { sessionStorage.setItem(PIN_KEY, bio.pin); } catch (e) {}
+        showDash();
+        loadList(true);
+        return;
+      }
+      // 다른 기기에서 PIN이 바뀐 경우 → 저장된 얼굴 인식 정보 자동 해제
+      clearBio();
+      showGate("PIN이 변경되어 얼굴 인식을 다시 등록해 주세요.");
+    }).catch(function (err) {
+      bioGateErr(bioErrText(err));
+    }).then(done);
+  }
+
   /* ───────────── 관리자: 목록 ───────────── */
   function loadList(silent) {
     var ad = state.admin;
@@ -332,10 +559,46 @@
   }
 
   function counts() {
-    var c = { "전체": state.admin.items.length };
+    var base = state.admin.items.filter(function (it) {
+      return state.admin.month === "전체" || monthKeyOf(it.created_at) === state.admin.month;
+    });
+    var c = { "전체": base.length };
     STATUSES.forEach(function (s) { c[s] = 0; });
-    state.admin.items.forEach(function (it) { if (c[it.status] != null) c[it.status]++; });
+    base.forEach(function (it) { if (c[it.status] != null) c[it.status]++; });
     return c;
+  }
+
+  function monthCounts() {
+    var map = {};
+    state.admin.items.forEach(function (it) {
+      var k = monthKeyOf(it.created_at);
+      if (!k) return;
+      map[k] = (map[k] || 0) + 1;
+    });
+    return Object.keys(map).sort().reverse().map(function (k) {
+      return { key: k, count: map[k] };
+    });
+  }
+
+  function renderMonthBar() {
+    var mc = monthCounts();
+    var cur = state.admin.month;
+    if (cur !== "전체" && !mc.some(function (m) { return m.key === cur; })) {
+      state.admin.month = cur = "전체";
+    }
+    var html = '<button type="button" class="month-chip' + (cur === "전체" ? " active" : "") +
+      '" data-month="전체" role="tab" aria-selected="' + (cur === "전체") + '">전체' +
+      ' <span class="mc-count">' + state.admin.items.length + '</span></button>';
+    html += mc.map(function (m) {
+      var on = cur === m.key;
+      return '<button type="button" class="month-chip' + (on ? " active" : "") +
+        '" data-month="' + esc(m.key) + '" role="tab" aria-selected="' + on + '">' +
+        esc(monthLabel(m.key)) + ' <span class="mc-count">' + m.count + '</span></button>';
+    }).join("");
+    $("monthBar").innerHTML = html;
+    var pm = $("btnPrintMonth");
+    pm.disabled = cur === "전체";
+    pm.title = cur === "전체" ? "월을 선택하면 그 달 안건만 인쇄합니다." : monthLabel(cur) + " 안건 인쇄";
   }
 
   function renderStats() {
@@ -349,22 +612,44 @@
     $("stats").innerHTML = html;
   }
 
-  function filteredItems() {
+  function matchStatusSearch(it, q) {
+    if (state.admin.filter !== "전체" && it.status !== state.admin.filter) return false;
+    if (!q) return true;
+    var hay = ((it.author || "") + " " + (it.title || "") + " " + (it.content || "") + " " +
+               (it.suggestion || "")).toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }
+
+  // month: "전체"(모든 월) 또는 "YYYY-MM" — 상태 필터·검색어와 함께 적용
+  function itemsForMonth(month) {
     var q = state.admin.search.trim().toLowerCase();
+    var key = month || "전체";
     return state.admin.items.filter(function (it) {
-      if (state.admin.filter !== "전체" && it.status !== state.admin.filter) return false;
-      if (!q) return true;
-      var hay = ((it.author || "") + " " + (it.title || "") + " " + (it.content || "") + " " +
-                 (it.suggestion || "")).toLowerCase();
-      return hay.indexOf(q) !== -1;
+      if (key !== "전체" && monthKeyOf(it.created_at) !== key) return false;
+      return matchStatusSearch(it, q);
     });
+  }
+
+  function filteredItems() {
+    return itemsForMonth(state.admin.month);
+  }
+
+  function groupByMonth(list) {
+    var groups = [], map = {};
+    list.forEach(function (it) {
+      var k = monthKeyOf(it.created_at) || "unknown";
+      if (!map[k]) { map[k] = { key: k, items: [] }; groups.push(map[k]); }
+      map[k].items.push(it);
+    });
+    groups.sort(function (a, b) { return a.key < b.key ? 1 : (a.key > b.key ? -1 : 0); });
+    return groups;
   }
 
   function itemHtml(it) {
     var dirty = !!state.admin.dirty[it.id];
     var sug = it.suggestion
       ? '<p class="item-txt">' + esc(it.suggestion) + "</p>"
-      : '<p class="item-txt empty">건의사항 없음</p>';
+      : '<p class="item-txt none-txt">건의사항 없음</p>';
     var opts = STATUSES.map(function (s) {
       return '<option value="' + s + '"' + (s === it.status ? " selected" : "") + ">" + s + "</option>";
     }).join("");
@@ -391,12 +676,30 @@
     );
   }
 
+  function monthSectionHtml(g) {
+    var label = g.key === "unknown" ? "날짜 없음" : monthLabel(g.key);
+    return (
+      '<section class="month-group" data-month="' + esc(g.key) + '">' +
+        '<div class="month-head">' +
+          '<h2 class="month-title">' + esc(label) + ' <span class="month-count">· ' + g.items.length + '건</span></h2>' +
+          (g.key !== "unknown"
+            ? '<button type="button" class="month-print-btn" data-print-month="' + esc(g.key) +
+              '" aria-label="' + esc(label) + ' 안건 인쇄">이 달 인쇄</button>'
+            : "") +
+        '</div>' +
+        '<div class="month-items">' + g.items.map(itemHtml).join("") + '</div>' +
+      '</section>'
+    );
+  }
+
   function renderList() {
+    var ad = state.admin;
     var list = filteredItems();
     var box = $("adminList");
     var empty = $("adminEmpty");
-    box.innerHTML = list.map(itemHtml).join("");
-    var total = state.admin.items.length;
+    var groups = list.length ? groupByMonth(list) : [];
+    box.innerHTML = groups.map(monthSectionHtml).join("");
+    var total = ad.items.length;
     if (total === 0) {
       empty.hidden = false;
       $("adminEmptyText").textContent = "아직 접수된 안건이 없습니다.";
@@ -407,16 +710,18 @@
       empty.hidden = true;
     }
     var meta = [];
-    if (state.admin.filter !== "전체") meta.push("상태: " + state.admin.filter);
-    if (state.admin.search.trim()) meta.push('검색어: "' + state.admin.search.trim() + '"');
+    if (ad.month !== "전체") meta.push("월: " + monthLabel(ad.month));
+    if (ad.filter !== "전체") meta.push("상태: " + ad.filter);
+    if (ad.search.trim()) meta.push('검색어: "' + ad.search.trim() + '"');
     $("listMeta").textContent = meta.length
       ? meta.join(" · ") + " — " + list.length + "건 / 전체 " + total + "건"
-      : "전체 " + total + "건";
+      : "전체 " + total + "건 · " + monthCounts().length + "개월";
     $("btnClearAll").disabled = total === 0;
   }
 
   function renderAdmin() {
     renderStats();
+    renderMonthBar();
     renderList();
   }
 
@@ -533,7 +838,9 @@
     }).join("\r\n") + "\r\n";
     var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     var d = new Date();
-    var name = "자치회_안건_" + d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) + ".csv";
+    var name = state.admin.month === "전체"
+      ? "자치회_안건_" + d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) + ".csv"
+      : "자치회_안건_" + state.admin.month + ".csv";
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -543,6 +850,118 @@
     toast(list.length + "건을 CSV로 내보냈습니다.");
   }
 
+  /* ───────────── A4 인쇄 (전체 월별 / 이 달) ───────────── */
+  function printItemHtml(it) {
+    var st = esc(it.status);
+    return (
+      '<article class="pd-item">' +
+        '<div class="pd-item-head">' +
+          '<span class="pd-no">No. ' + fmtNo(it.no) + '</span>' +
+          '<span class="pd-author">작성자 ' + esc(it.author) + '</span>' +
+          '<span class="pd-date">접수 ' + esc(fmtDate(it.created_at)) + '</span>' +
+          '<span class="pd-status st-badge-' + st + '">' + st + '</span>' +
+        '</div>' +
+        '<h3 class="pd-item-title">' + esc(it.title) + '</h3>' +
+        '<dl class="pd-field"><dt>안건 내용</dt><dd>' + esc(it.content) + '</dd></dl>' +
+        '<dl class="pd-field"><dt>건의사항</dt><dd' + (it.suggestion ? '' : ' class="none"') + '>' + esc(it.suggestion || "없음") + '</dd></dl>' +
+        '<dl class="pd-field"><dt>관리자 메모</dt><dd' + (it.admin_note ? '' : ' class="none"') + '>' + esc(it.admin_note || "없음") + '</dd></dl>' +
+      '</article>'
+    );
+  }
+
+  // month: "전체"(모든 월을 월별 섹션으로) 또는 "YYYY-MM"
+  function buildPrintHtml(month, pagePerMonth) {
+    var ad = state.admin;
+    var list = itemsForMonth(month);
+    var groups = groupByMonth(list);
+    var c = {};
+    STATUSES.forEach(function (s) { c[s] = 0; });
+    list.forEach(function (it) { if (c[it.status] != null) c[it.status]++; });
+    var isAll = month === "전체";
+    var title = isAll
+      ? '자치회 안건 제출 내역 <span class="pd-title-sub">(전체 월별)</span>'
+      : esc(monthLabel(month)) + ' 자치회 안건 내역';
+    var statusSummary = STATUSES.map(function (s) { return s + " " + (c[s] || 0); }).join(" · ");
+    var notes = [];
+    if (ad.filter !== "전체") notes.push("상태 " + ad.filter);
+    if (ad.search.trim()) notes.push('검색어 "' + ad.search.trim() + '"');
+    var html = '<header class="pd-head">' +
+        '<h1 class="pd-title">' + title + '</h1>' +
+        '<p class="pd-meta">출력일시 ' + esc(fmtDate(new Date().toISOString())) +
+          ' · 총 <strong>' + list.length + '건</strong> (' + esc(statusSummary) + ')' +
+          (isAll ? ' · ' + groups.length + '개월' : '') + '</p>' +
+        (notes.length ? '<p class="pd-filter">적용 조건: ' + esc(notes.join(" · ")) + '</p>' : '') +
+      '</header>';
+    if (!list.length) {
+      html += '<p class="pd-empty">인쇄할 안건이 없습니다.</p>';
+    }
+    html += groups.map(function (g, i) {
+      var label = g.key === "unknown" ? "날짜 없음" : monthLabel(g.key);
+      return '<section class="pd-month' + (pagePerMonth && i > 0 ? ' new-page' : '') + '">' +
+          '<h2 class="pd-month-title">' + esc(label) + ' <span class="pd-month-count">(' + g.items.length + '건)</span></h2>' +
+          g.items.map(printItemHtml).join("") +
+        '</section>';
+    }).join("");
+    return html;
+  }
+
+  function fitPrintPreview() {
+    if ($("printModal").hidden) return;
+    var vp = $("printPreviewViewport"), page = $("printPreviewPage"), frame = $("printPreviewFrame");
+    var avail = Math.max(120, vp.clientWidth - 28);
+    var pw = page.offsetWidth || 794;
+    var s = Math.min(1, avail / pw);
+    if (s < 0.35) s = 0.35;
+    page.style.transform = "scale(" + s + ")";
+    var h = page.offsetHeight || 1123;
+    frame.style.width = Math.ceil(pw * s) + "px";
+    frame.style.height = Math.ceil(h * s) + "px";
+  }
+
+  function renderPrintPreview() {
+    var isAll = state.print.month === "전체";
+    var html = buildPrintHtml(state.print.month, state.print.pagePerMonth);
+    $("printPreviewPage").innerHTML = html;
+    $("printRoot").innerHTML = html;
+    document.body.classList.add("print-ready");
+    var count = itemsForMonth(state.print.month).length;
+    $("printModalTitle").textContent = isAll ? "전체 월별 인쇄 미리보기" : monthLabel(state.print.month) + " 인쇄 미리보기";
+    var scope = isAll
+      ? "모든 월의 안건을 월별로 묶어 A4 문서로 인쇄합니다."
+      : monthLabel(state.print.month) + " 안건만 A4 문서로 인쇄합니다.";
+    scope += " 총 " + count + "건";
+    if (state.admin.filter !== "전체") scope += " · 상태 필터 '" + state.admin.filter + "' 적용";
+    if (state.admin.search.trim()) scope += " · 검색어 '" + state.admin.search.trim() + "' 적용";
+    $("printScope").textContent = scope + ".";
+    fitPrintPreview();
+  }
+
+  function openPrintPreview(month) {
+    if (!state.admin.authed) return;
+    state.print.month = month || "전체";
+    state.print.pagePerMonth = false;
+    $("optPagePerMonth").checked = false;
+    if (!itemsForMonth(state.print.month).length) {
+      toast("인쇄할 안건이 없습니다.", true);
+      return;
+    }
+    renderPrintPreview();
+    openModal("printModal");
+    fitPrintPreview();
+  }
+
+  function closePrintModal() {
+    closeModal("printModal");
+    document.body.classList.remove("print-ready");
+    state.print.month = "전체";
+    state.print.pagePerMonth = false;
+  }
+
+  function doPrint() {
+    renderPrintPreview();
+    try { window.print(); } catch (e) { toast("인쇄 창을 열지 못했습니다.", true); }
+  }
+
   /* ───────────── 모달 ───────────── */
   var confirmCb = null;
 
@@ -550,10 +969,18 @@
     $(id).hidden = false;
     document.body.style.overflow = "hidden";
   }
+  function anyModalOpen() {
+    return !$("settingsModal").hidden || !$("confirmModal").hidden || !$("printModal").hidden;
+  }
   function closeModal(id) {
     $(id).hidden = true;
-    if ($("settingsModal").hidden && $("confirmModal").hidden) document.body.style.overflow = "";
+    if (!anyModalOpen()) document.body.style.overflow = "";
     if (id === "confirmModal") confirmCb = null;
+    if (id === "printModal") {
+      document.body.classList.remove("print-ready");
+      state.print.month = "전체";
+      state.print.pagePerMonth = false;
+    }
   }
   function openConfirm(opts) {
     $("confirmTitle").textContent = opts.title || "확인";
@@ -572,6 +999,8 @@
     $("setNewPin").value = "";
     $("setNewPin2").value = "";
     $("setPinErr").hidden = true;
+    setBioMsg("");
+    refreshBioSettings();
     openModal("settingsModal");
   }
 
@@ -622,7 +1051,9 @@
       try { sessionStorage.setItem(PIN_KEY, p1); } catch (e) {}
       $("setNewPin").value = "";
       $("setNewPin2").value = "";
-      toast("관리자 PIN을 바꿨습니다.");
+      var hadBio = !!loadBio();
+      if (hadBio) { clearBio(); refreshBioSettings(); refreshGateBio(); }
+      toast(hadBio ? "관리자 PIN을 바꿨습니다. 얼굴 인식은 다시 등록해 주세요." : "관리자 PIN을 바꿨습니다.");
     }).catch(function () {
       btn.disabled = false;
       fail("PIN을 바꾸지 못했습니다. 인터넷 연결을 확인해 주세요.");
@@ -635,7 +1066,7 @@
       document.visibilityState === "visible" &&
       !state.admin.loading &&
       Object.keys(state.admin.dirty).length === 0 &&
-      $("settingsModal").hidden && $("confirmModal").hidden;
+      $("settingsModal").hidden && $("confirmModal").hidden && $("printModal").hidden;
   }
   function startAutoRefresh() {
     stopAutoRefresh();
@@ -674,10 +1105,40 @@
     // 대시보드 상단
     $("btnBackSubmit").addEventListener("click", function () { showView("submit"); loadSettings(); });
     $("btnSettings").addEventListener("click", openSettings);
+    $("btnPrintAll").addEventListener("click", function () { openPrintPreview("전체"); });
+    $("btnPrintMonth").addEventListener("click", function () {
+      if (state.admin.month !== "전체") openPrintPreview(state.admin.month);
+    });
     $("btnCsv").addEventListener("click", exportCsv);
     $("btnLock").addEventListener("click", function () { adminLock(""); });
     $("btnRefresh").addEventListener("click", function () { loadList(false); });
     $("btnClearAll").addEventListener("click", clearAll);
+
+    // 월별 보기 칩
+    $("monthBar").addEventListener("click", function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("[data-month]") : null;
+      if (!btn) return;
+      var m = btn.getAttribute("data-month") || "전체";
+      if (m === state.admin.month) return;
+      state.admin.month = m;
+      renderAdmin();
+    });
+
+    // 인쇄 미리보기 모달
+    $("optPagePerMonth").addEventListener("change", function () {
+      state.print.pagePerMonth = !!this.checked;
+      renderPrintPreview();
+    });
+    $("btnDoPrint").addEventListener("click", doPrint);
+    window.addEventListener("resize", fitPrintPreview);
+    window.addEventListener("beforeprint", function () {
+      if (!state.admin.authed || state.view !== "admin") return;
+      if ($("printModal").hidden) {
+        state.print.month = "전체";
+        state.print.pagePerMonth = false;
+      }
+      renderPrintPreview();
+    });
 
     // 통계 칩 = 상태 필터
     $("stats").addEventListener("click", function (ev) {
@@ -708,6 +1169,8 @@
       if (article) markDirty(article.getAttribute("data-id"), article);
     });
     list.addEventListener("click", function (ev) {
+      var pbtn = ev.target.closest ? ev.target.closest("[data-print-month]") : null;
+      if (pbtn) { openPrintPreview(pbtn.getAttribute("data-print-month")); return; }
       var btn = ev.target.closest ? ev.target.closest("[data-act]") : null;
       if (!btn) return;
       var article = btn.closest(".item");
@@ -721,6 +1184,9 @@
     // 설정 모달
     $("btnSaveSettings").addEventListener("click", saveSettings);
     $("btnSavePin").addEventListener("click", savePin);
+    $("btnBioRegister").addEventListener("click", registerBio);
+    $("btnBioRemove").addEventListener("click", removeBio);
+    $("btnBioLogin").addEventListener("click", loginWithBio);
     $("setTitle").addEventListener("keydown", function (ev) { if (ev.key === "Enter") saveSettings(); });
     $("setLabel").addEventListener("keydown", function (ev) { if (ev.key === "Enter") saveSettings(); });
 
@@ -742,11 +1208,14 @@
     document.addEventListener("click", function (ev) {
       var closer = ev.target.closest ? ev.target.closest("[data-close]") : null;
       if (!closer) return;
-      closeModal(closer.getAttribute("data-close"));
+      var mid = closer.getAttribute("data-close");
+      if (mid === "printModal") closePrintModal();
+      else closeModal(mid);
     });
     document.addEventListener("keydown", function (ev) {
       if (ev.key !== "Escape") return;
       if (!$("confirmModal").hidden) { closeModal("confirmModal"); return; }
+      if (!$("printModal").hidden) { closePrintModal(); return; }
       if (!$("settingsModal").hidden) closeModal("settingsModal");
     });
 
