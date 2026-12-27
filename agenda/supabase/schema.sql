@@ -43,7 +43,7 @@ create table if not exists public.agenda_settings (
 );
 
 insert into public.agenda_settings (key, value) values
-  ('app_title',      '자치회 안건 제출'),
+  ('app_title',      '성애원 아동 자치회 안건 제출'),
   ('submit_label',   '제출'),
   ('notice',         ''),
   -- 초기 관리자 PIN: 2027  (sha256 hex, 투표 앱과 같은 방식)
@@ -97,7 +97,7 @@ security definer
 set search_path = public
 as $$
   select jsonb_build_object(
-    'app_title',    coalesce((select value from public.agenda_settings where key = 'app_title'), '자치회 안건 제출'),
+    'app_title',    coalesce((select value from public.agenda_settings where key = 'app_title'), '성애원 아동 자치회 안건 제출'),
     'submit_label', coalesce((select value from public.agenda_settings where key = 'submit_label'), '제출'),
     'notice',       coalesce((select value from public.agenda_settings where key = 'notice'), '')
   );

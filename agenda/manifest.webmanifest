@@ -1,7 +1,7 @@
 {
-  "name": "자치회 안건 제출",
+  "name": "성애원 아동 자치회 안건 제출",
   "short_name": "안건 제출",
-  "description": "자치회 안건 제출",
+  "description": "성애원 아동 자치회 안건 제출",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",

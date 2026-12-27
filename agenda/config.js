@@ -11,7 +11,7 @@ window.AGENDA_CONFIG = {
   SUPABASE_URL: "https://cscpxqyvtdypttyrlfrz.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_u7v0ZJnps83muvhT73sfew_En8o6PDY",
 
-  DEFAULT_APP_TITLE: "자치회 안건 제출",
+  DEFAULT_APP_TITLE: "성애원 아동 자치회 안건 제출",
   DEFAULT_SUBMIT_LABEL: "제출",
 
   STATUSES: ["접수", "검토중", "반영", "보류"],
