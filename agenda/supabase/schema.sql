@@ -7,6 +7,8 @@
 -- 구조
 --   * agenda_submissions : 제출된 안건 (공개 INSERT 는 agenda_submit() RPC 로만)
 --   * agenda_settings    : 앱 제목 · 제출 버튼 문구 · 안내 문구 · 관리자 PIN 해시
+--   * agenda_members     : 자치회 회원 명단 — 등록된 이름만 agenda_submit() 으로 제출 가능
+--                          (명단은 공개 RPC 로 노출하지 않고 관리자 PIN RPC 로만 관리)
 --   * anon 은 표에 직접 접근할 수 없고(권한 회수 + RLS 정책 없음),
 --     공개 RPC(제출·설정 읽기)와 관리자 PIN 을 확인하는 RPC 로만 동작합니다.
 -- ============================================================
@@ -49,13 +51,26 @@ insert into public.agenda_settings (key, value) values
 on conflict (key) do nothing;
 
 -- 3) 권한 · RLS -------------------------------------------------
+-- 2-2) 자치회 회원 명단 (등록된 이름만 제출 가능) -----------------
+create table if not exists public.agenda_members (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null check (char_length(btrim(name)) between 1 and 40),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists agenda_members_name_uq
+  on public.agenda_members (btrim(name));
+
+-- 3) 권한 · RLS -------------------------------------------------
 revoke all on public.agenda_submissions from anon, authenticated;
 revoke all on public.agenda_settings    from anon, authenticated;
+revoke all on public.agenda_members     from anon, authenticated;
 revoke all on sequence public.agenda_submissions_no_seq from anon, authenticated;
 
 alter table public.agenda_submissions enable row level security;
 alter table public.agenda_settings    enable row level security;
+alter table public.agenda_members     enable row level security;
 -- anon 용 정책은 두지 않음 → 표 직접 읽기·쓰기 차단. 아래 RPC(security definer)로만 접근.
+-- 회원 명단은 공개 RPC 로 노출하지 않음(입력한 이름이 명단에 있는지는 agenda_submit 안에서만 확인).
 
 -- 4) PIN 확인 ---------------------------------------------------
 create or replace function public.agenda_check_pin(p_pin text)
@@ -112,6 +127,13 @@ begin
   end if;
   if char_length(v_author) > 40 then
     raise exception '작성자는 40자까지 쓸 수 있습니다.' using errcode = 'P0001';
+  end if;
+  -- 자치회 회원 명단(agenda_members)에 등록된 이름만 제출할 수 있습니다.
+  if not exists (select 1 from public.agenda_members) then
+    raise exception '등록된 자치회 회원이 없습니다. 관리자가 먼저 회원 명단을 등록해 주세요.' using errcode = 'P0001';
+  end if;
+  if not exists (select 1 from public.agenda_members where btrim(name) = v_author) then
+    raise exception '등록된 자치회 회원만 안건을 제출할 수 있습니다. 이름을 다시 확인해 주세요.' using errcode = 'P0001';
   end if;
   if char_length(v_title) < 1 then
     raise exception '안건 제목을 입력해 주세요.' using errcode = 'P0001';
@@ -314,7 +336,157 @@ begin
 end;
 $$;
 
--- 14) 함수 실행 권한 --------------------------------------------
+-- 14) 관리자: 회원 명단 목록 (이름순) ---------------------------
+create or replace function public.agenda_admin_list_members(p_pin text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_items jsonb;
+begin
+  if not public.agenda_check_pin(p_pin) then
+    raise exception 'PIN_MISMATCH' using errcode = 'P0001';
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', m.id, 'name', m.name, 'created_at', m.created_at
+         ) order by m.name), '[]'::jsonb)
+    into v_items
+    from public.agenda_members m;
+
+  return v_items;
+end;
+$$;
+
+-- 15) 관리자: 회원 한 명 추가 ------------------------------------
+create or replace function public.agenda_admin_add_member(p_pin text, p_name text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_name text := btrim(coalesce(p_name, ''));
+  v_row  public.agenda_members;
+begin
+  if not public.agenda_check_pin(p_pin) then
+    raise exception 'PIN_MISMATCH' using errcode = 'P0001';
+  end if;
+  if char_length(v_name) < 1 then
+    raise exception '회원 이름을 입력해 주세요.' using errcode = 'P0001';
+  end if;
+  if char_length(v_name) > 40 then
+    raise exception '회원 이름은 40자까지 등록할 수 있습니다.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.agenda_members where btrim(name) = v_name) then
+    raise exception '이미 등록된 회원입니다.' using errcode = 'P0001';
+  end if;
+
+  insert into public.agenda_members (name)
+  values (v_name)
+  returning * into v_row;
+
+  return jsonb_build_object('id', v_row.id, 'name', v_row.name, 'created_at', v_row.created_at);
+exception
+  when unique_violation then
+    raise exception '이미 등록된 회원입니다.' using errcode = 'P0001';
+end;
+$$;
+
+-- 16) 관리자: 회원 여러 명 한꺼번에 추가 -------------------------
+-- p_names : 줄바꿈·쉼표로 나눠 보낸 이름 배열 (빈 값은 무시, 이미 등록된 이름·중복은 skipped)
+create or replace function public.agenda_admin_bulk_add_members(p_pin text, p_names text[])
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_raw     text;
+  v_name    text;
+  v_added   text[] := '{}';
+  v_skipped text[] := '{}';
+  v_members jsonb;
+  v_row     public.agenda_members;
+begin
+  if not public.agenda_check_pin(p_pin) then
+    raise exception 'PIN_MISMATCH' using errcode = 'P0001';
+  end if;
+
+  if p_names is not null then
+    foreach v_raw in array p_names loop
+      v_name := btrim(coalesce(v_raw, ''));
+      if char_length(v_name) < 1 then continue; end if;
+      if char_length(v_name) > 40 then
+        raise exception '회원 이름은 40자까지 등록할 수 있습니다.' using errcode = 'P0001';
+      end if;
+      if v_name = any(v_added) or v_name = any(v_skipped) then
+        if not (v_name = any(v_skipped)) then v_skipped := array_append(v_skipped, v_name); end if;
+        continue;
+      end if;
+      if exists (select 1 from public.agenda_members m where btrim(m.name) = v_name) then
+        v_skipped := array_append(v_skipped, v_name);
+        continue;
+      end if;
+      insert into public.agenda_members (name) values (v_name) returning * into v_row;
+      v_added := array_append(v_added, v_row.name);
+    end loop;
+  end if;
+
+  if coalesce(array_length(v_added, 1), 0) = 0 and coalesce(array_length(v_skipped, 1), 0) = 0 then
+    raise exception '등록할 회원 이름을 입력해 주세요.' using errcode = 'P0001';
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', m.id, 'name', m.name, 'created_at', m.created_at
+         ) order by m.name), '[]'::jsonb)
+    into v_members
+    from public.agenda_members m;
+
+  return jsonb_build_object('added', to_jsonb(v_added), 'skipped', to_jsonb(v_skipped), 'members', v_members);
+end;
+$$;
+
+-- 17) 관리자: 회원 한 명 삭제 ------------------------------------
+create or replace function public.agenda_admin_delete_member(p_pin text, p_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.agenda_check_pin(p_pin) then
+    raise exception 'PIN_MISMATCH' using errcode = 'P0001';
+  end if;
+  delete from public.agenda_members where id = p_id;
+  return found;
+end;
+$$;
+
+-- 18) 관리자: 회원 명단 전체 삭제 --------------------------------
+create or replace function public.agenda_admin_clear_members(p_pin text)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_count integer;
+begin
+  if not public.agenda_check_pin(p_pin) then
+    raise exception 'PIN_MISMATCH' using errcode = 'P0001';
+  end if;
+  -- Supabase 의 safeupdate 보호 때문에 WHERE 절이 꼭 필요합니다.
+  delete from public.agenda_members where id is not null;
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+
+-- 19) 함수 실행 권한 --------------------------------------------
 revoke all on function public.agenda_check_pin(text)                    from public;
 revoke all on function public.agenda_public_settings()                  from public;
 revoke all on function public.agenda_submit(text, text, text, text)     from public;
@@ -325,6 +497,11 @@ revoke all on function public.agenda_admin_delete(text, uuid)           from pub
 revoke all on function public.agenda_admin_clear(text)                  from public;
 revoke all on function public.agenda_admin_save_settings(text, text, text, text) from public;
 revoke all on function public.agenda_admin_change_pin(text, text)       from public;
+revoke all on function public.agenda_admin_list_members(text)           from public;
+revoke all on function public.agenda_admin_add_member(text, text)       from public;
+revoke all on function public.agenda_admin_bulk_add_members(text, text[]) from public;
+revoke all on function public.agenda_admin_delete_member(text, uuid)    from public;
+revoke all on function public.agenda_admin_clear_members(text)          from public;
 
 grant execute on function public.agenda_public_settings()                  to anon, authenticated;
 grant execute on function public.agenda_submit(text, text, text, text)     to anon, authenticated;
@@ -335,6 +512,11 @@ grant execute on function public.agenda_admin_delete(text, uuid)           to an
 grant execute on function public.agenda_admin_clear(text)                  to anon, authenticated;
 grant execute on function public.agenda_admin_save_settings(text, text, text, text) to anon, authenticated;
 grant execute on function public.agenda_admin_change_pin(text, text)       to anon, authenticated;
+grant execute on function public.agenda_admin_list_members(text)           to anon, authenticated;
+grant execute on function public.agenda_admin_add_member(text, text)       to anon, authenticated;
+grant execute on function public.agenda_admin_bulk_add_members(text, text[]) to anon, authenticated;
+grant execute on function public.agenda_admin_delete_member(text, uuid)    to anon, authenticated;
+grant execute on function public.agenda_admin_clear_members(text)          to anon, authenticated;
 -- agenda_check_pin 은 내부용: anon 에게 직접 실행 권한을 주지 않음(agenda_admin_verify 로만 확인)
 
 notify pgrst, 'reload schema';

@@ -34,7 +34,9 @@
       search: "",
       loading: false,
       timer: null,
-      dirty: {}
+      dirty: {},
+      members: [],
+      membersBusy: false
     },
     print: {
       month: "전체",
@@ -89,6 +91,10 @@
   }
   function isPinMismatch(err) {
     return !!(err && String(err.message || "").indexOf("PIN_MISMATCH") !== -1);
+  }
+  function isMemberError(err) {
+    var m = err && err.message ? String(err.message) : "";
+    return m.indexOf("자치회 회원") !== -1;
   }
   function errText(err, fallback) {
     var m = err && err.message ? String(err.message) : "";
@@ -154,6 +160,8 @@
     state.admin.pin = "";
     state.admin.items = [];
     state.admin.dirty = {};
+    state.admin.members = [];
+    if (!$("membersModal").hidden) closeModal("membersModal");
     $("adminList").innerHTML = "";
     showGate(msg || "");
   }
@@ -249,7 +257,14 @@
       p_suggestion: v.suggestion
     }).then(function (res) {
       if (res.error || !res.data) {
-        toast(errText(res.error, "제출하지 못했습니다. 잠시 뒤 다시 시도해 주세요."), true);
+        var msg = errText(res.error, "제출하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+        if (isMemberError(res.error)) {
+          // 회원 명단에 없는 이름 · 등록된 회원 0명 → 입력한 값은 그대로 두고 작성자 칸 아래에 빨간 안내
+          setFieldError("fAuthor", "errAuthor", msg);
+          toast(msg, true);
+        } else {
+          toast(msg, true);
+        }
         return;
       }
       $("doneNo").textContent = fmtNo(res.data.no);
@@ -970,7 +985,7 @@
     document.body.style.overflow = "hidden";
   }
   function anyModalOpen() {
-    return !$("settingsModal").hidden || !$("confirmModal").hidden || !$("printModal").hidden;
+    return !$("settingsModal").hidden || !$("membersModal").hidden || !$("confirmModal").hidden || !$("printModal").hidden;
   }
   function closeModal(id) {
     $(id).hidden = true;
@@ -1060,13 +1075,223 @@
     });
   }
 
+  /* ───────────── 관리자: 회원 관리 ───────────── */
+  function setMemberMsg(id, msg) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = msg || "";
+    el.hidden = !msg;
+  }
+
+  function sortMembers(list) {
+    return (list || []).slice().sort(function (a, b) {
+      return String(a.name || "").localeCompare(String(b.name || ""), "ko");
+    });
+  }
+
+  function renderMembers() {
+    var list = state.admin.members || [];
+    $("membersCount").textContent = "등록된 회원 " + list.length + "명";
+    $("btnMembersClear").disabled = list.length === 0;
+    $("membersEmpty").hidden = list.length > 0;
+    $("membersList").innerHTML = list.map(function (m) {
+      return '<span class="member-chip" data-member-id="' + esc(m.id) + '">' +
+        '<span class="member-name">' + esc(m.name) + '</span>' +
+        '<button class="member-del" type="button" data-member-del="' + esc(m.id) + '" aria-label="' +
+          esc(m.name) + ' 명단에서 삭제" title="명단에서 삭제">×</button>' +
+        '</span>';
+    }).join("");
+  }
+
+  function openMembers() {
+    if (!state.admin.authed) return;
+    $("memberName").value = "";
+    $("memberBulk").value = "";
+    $("memberName").classList.remove("invalid");
+    setMemberMsg("memberErr", "");
+    setMemberMsg("memberBulkErr", "");
+    setMemberMsg("memberBulkOk", "");
+    renderMembers();
+    openModal("membersModal");
+    loadMembers(false);
+  }
+
+  function loadMembers(silent) {
+    var ad = state.admin;
+    if (!ad.authed) return;
+    sb.rpc("agenda_admin_list_members", { p_pin: ad.pin }).then(function (res) {
+      if (res.error) {
+        if (isPinMismatch(res.error)) {
+          closeModal("membersModal");
+          adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요.");
+          return;
+        }
+        if (!silent) toast(errText(res.error, "회원 명단을 불러오지 못했습니다."), true);
+        return;
+      }
+      ad.members = Array.isArray(res.data) ? res.data : [];
+      renderMembers();
+    }).catch(function () {
+      if (!silent) toast("회원 명단을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.", true);
+    });
+  }
+
+  function addMember() {
+    var input = $("memberName");
+    var name = input.value.trim();
+    setMemberMsg("memberErr", "");
+    input.classList.remove("invalid");
+    if (!name) {
+      input.classList.add("invalid");
+      setMemberMsg("memberErr", "회원 이름을 입력해 주세요.");
+      try { input.focus(); } catch (e) {}
+      return;
+    }
+    var btn = $("btnMemberAdd");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    sb.rpc("agenda_admin_add_member", { p_pin: state.admin.pin, p_name: name }).then(function (res) {
+      btn.disabled = false;
+      if (res.error) {
+        if (isPinMismatch(res.error)) {
+          closeModal("membersModal");
+          adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요.");
+          return;
+        }
+        var msg = errText(res.error, "회원을 추가하지 못했습니다.");
+        input.classList.add("invalid");
+        setMemberMsg("memberErr", msg);
+        toast(msg, true);
+        return;
+      }
+      var row = res.data && typeof res.data === "object" ? res.data : { id: "", name: name };
+      state.admin.members = sortMembers((state.admin.members || []).concat([row]));
+      renderMembers();
+      input.value = "";
+      toast((row.name || name) + " 님을 회원으로 등록했습니다.");
+      try { input.focus(); } catch (e) {}
+    }).catch(function () {
+      btn.disabled = false;
+      setMemberMsg("memberErr", "회원을 추가하지 못했습니다. 인터넷 연결을 확인해 주세요.");
+    });
+  }
+
+  function parseMemberNames(text) {
+    return String(text || "").split(/[\n\r,，、;]+/).map(function (s) {
+      return s.trim();
+    }).filter(function (s) { return s.length > 0; });
+  }
+
+  function bulkAddMembers() {
+    var ta = $("memberBulk");
+    var names = parseMemberNames(ta.value);
+    setMemberMsg("memberBulkErr", "");
+    setMemberMsg("memberBulkOk", "");
+    if (!names.length) {
+      setMemberMsg("memberBulkErr", "추가할 회원 이름을 줄바꿈 또는 쉼표로 구분해 입력해 주세요.");
+      try { ta.focus(); } catch (e) {}
+      return;
+    }
+    for (var i = 0; i < names.length; i++) {
+      if (names[i].length > 40) {
+        setMemberMsg("memberBulkErr", "회원 이름은 40자까지 등록할 수 있습니다.");
+        return;
+      }
+    }
+    var btn = $("btnMemberBulkAdd");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    sb.rpc("agenda_admin_bulk_add_members", { p_pin: state.admin.pin, p_names: names }).then(function (res) {
+      btn.disabled = false;
+      if (res.error) {
+        if (isPinMismatch(res.error)) {
+          closeModal("membersModal");
+          adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요.");
+          return;
+        }
+        var msg = errText(res.error, "회원을 추가하지 못했습니다.");
+        setMemberMsg("memberBulkErr", msg);
+        toast(msg, true);
+        return;
+      }
+      var d = res.data && typeof res.data === "object" ? res.data : {};
+      var added = Array.isArray(d.added) ? d.added : [];
+      var skipped = Array.isArray(d.skipped) ? d.skipped : [];
+      if (Array.isArray(d.members)) state.admin.members = d.members;
+      else loadMembers(true);
+      renderMembers();
+      if (added.length) ta.value = "";
+      if (added.length) {
+        toast(added.length + "명을 회원으로 등록했습니다.");
+        setMemberMsg("memberBulkOk", added.length + "명 등록 완료" +
+          (skipped.length ? " · 이미 등록된 " + skipped.length + "명은 건너뜀: " + skipped.join(", ") : ""));
+      } else if (skipped.length) {
+        setMemberMsg("memberBulkErr", "모두 이미 등록된 이름입니다: " + skipped.join(", "));
+        toast("이미 등록된 회원입니다.", true);
+      }
+    }).catch(function () {
+      btn.disabled = false;
+      setMemberMsg("memberBulkErr", "회원을 추가하지 못했습니다. 인터넷 연결을 확인해 주세요.");
+    });
+  }
+
+  function deleteMember(id) {
+    var m = null;
+    (state.admin.members || []).forEach(function (x) { if (x.id === id) m = x; });
+    if (!m) return;
+    sb.rpc("agenda_admin_delete_member", { p_pin: state.admin.pin, p_id: id }).then(function (res) {
+      if (res.error) {
+        if (isPinMismatch(res.error)) {
+          closeModal("membersModal");
+          adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요.");
+          return;
+        }
+        toast(errText(res.error, "회원을 삭제하지 못했습니다."), true);
+        return;
+      }
+      if (res.data === false) toast("이미 명단에 없는 회원입니다.");
+      else toast(m.name + " 님을 명단에서 삭제했습니다.");
+      state.admin.members = (state.admin.members || []).filter(function (x) { return x.id !== id; });
+      renderMembers();
+    }).catch(function () {
+      toast("회원을 삭제하지 못했습니다. 인터넷 연결을 확인해 주세요.", true);
+    });
+  }
+
+  function clearMembers() {
+    var total = (state.admin.members || []).length;
+    if (!total) { toast("삭제할 회원이 없습니다."); return; }
+    openConfirm({
+      title: "회원 명단을 전체 삭제할까요?",
+      text: "등록된 회원 " + total + "명을 모두 명단에서 삭제합니다.\n회원이 0명이 되면 아무도 안건을 제출할 수 없습니다.",
+      okText: "모두 삭제",
+      onOk: function () {
+        return sb.rpc("agenda_admin_clear_members", { p_pin: state.admin.pin }).then(function (res) {
+          if (res.error) {
+            if (isPinMismatch(res.error)) {
+              closeModal("membersModal");
+              adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요.");
+              return;
+            }
+            toast(errText(res.error, "회원 명단을 삭제하지 못했습니다."), true);
+            return;
+          }
+          state.admin.members = [];
+          renderMembers();
+          setMemberMsg("memberBulkOk", "");
+          toast((res.data || total) + "명을 명단에서 모두 삭제했습니다.");
+        });
+      }
+    });
+  }
+
   /* ───────────── 자동 새로고침 ───────────── */
   function canAutoRefresh() {
     return state.view === "admin" && state.admin.authed &&
       document.visibilityState === "visible" &&
       !state.admin.loading &&
       Object.keys(state.admin.dirty).length === 0 &&
-      $("settingsModal").hidden && $("confirmModal").hidden && $("printModal").hidden;
+      $("settingsModal").hidden && $("membersModal").hidden && $("confirmModal").hidden && $("printModal").hidden;
   }
   function startAutoRefresh() {
     stopAutoRefresh();
@@ -1104,6 +1329,7 @@
 
     // 대시보드 상단
     $("btnBackSubmit").addEventListener("click", function () { showView("submit"); loadSettings(); });
+    $("btnMembers").addEventListener("click", openMembers);
     $("btnSettings").addEventListener("click", openSettings);
     $("btnPrintAll").addEventListener("click", function () { openPrintPreview("전체"); });
     $("btnPrintMonth").addEventListener("click", function () {
@@ -1181,6 +1407,27 @@
       else if (act === "del") deleteItem(id);
     });
 
+    // 회원 관리 모달
+    $("btnMemberAdd").addEventListener("click", addMember);
+    $("memberName").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); addMember(); }
+    });
+    $("memberName").addEventListener("input", function () {
+      $("memberName").classList.remove("invalid");
+      setMemberMsg("memberErr", "");
+    });
+    $("btnMemberBulkAdd").addEventListener("click", bulkAddMembers);
+    $("memberBulk").addEventListener("input", function () {
+      setMemberMsg("memberBulkErr", "");
+      setMemberMsg("memberBulkOk", "");
+    });
+    $("btnMembersClear").addEventListener("click", clearMembers);
+    $("membersList").addEventListener("click", function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("[data-member-del]") : null;
+      if (!btn || btn.disabled) return;
+      deleteMember(btn.getAttribute("data-member-del"));
+    });
+
     // 설정 모달
     $("btnSaveSettings").addEventListener("click", saveSettings);
     $("btnSavePin").addEventListener("click", savePin);
@@ -1216,7 +1463,8 @@
       if (ev.key !== "Escape") return;
       if (!$("confirmModal").hidden) { closeModal("confirmModal"); return; }
       if (!$("printModal").hidden) { closePrintModal(); return; }
-      if (!$("settingsModal").hidden) closeModal("settingsModal");
+      if (!$("settingsModal").hidden) { closeModal("settingsModal"); return; }
+      if (!$("membersModal").hidden) closeModal("membersModal");
     });
 
     // 다른 기기에서 바뀐 설정·목록 반영

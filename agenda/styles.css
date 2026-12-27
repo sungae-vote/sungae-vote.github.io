@@ -698,6 +698,66 @@ button { cursor: pointer; }
 .set-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .set-row .set-input { flex: 1; min-width: 150px; }
 
+/* ─────────── 회원 관리 모달 ─────────── */
+.modal-members { max-width: 540px; }
+.members-desc { margin: 0 0 14px; }
+.members-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+  margin-bottom: 6px;
+}
+.members-count { font-size: 15px; font-weight: 800; color: var(--blue-dark); }
+.members-count-row .btn { flex: none; padding: 7px 12px; font-size: 13px; border-radius: 8px; }
+.members-count-row .btn:disabled { opacity: .4; }
+.member-add-row { display: flex; gap: 8px; align-items: stretch; }
+.member-add-row .set-input { flex: 1; min-width: 0; }
+.set-group .member-add-row .btn {
+  margin-top: 0;
+  align-self: stretch;
+  flex: none;
+  padding: 10px 18px;
+  font-size: 15px;
+  border-radius: 10px;
+}
+.member-msg { margin: 8px 2px 0; }
+.member-ok { margin: 8px 2px 0; font-size: 13.5px; font-weight: 600; color: var(--ok); line-height: 1.45; }
+.members-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px 5px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.member-chip .member-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-del {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.member-del:hover { background: var(--danger-soft); color: var(--danger); }
+.member-del:disabled { opacity: .4; }
+
 /* ─────────── 토스트 ─────────── */
 .toast {
   position: fixed;
@@ -905,4 +965,8 @@ button { cursor: pointer; }
   .item-actions .save-btn { flex: 1; }
   .modal-dialog { border-radius: 18px; }
   .confirm-actions .btn { flex: 1; }
+  .modal-members .modal-body { padding: 12px 18px 20px; }
+  .modal-members .modal-head { padding: 18px 18px 0; }
+  .member-add-row .set-input { min-height: 46px; font-size: 16px; }
+  .member-chip { font-size: 14px; }
 }

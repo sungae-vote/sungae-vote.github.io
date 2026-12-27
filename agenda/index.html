@@ -10,12 +10,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="안건 제출">
-<link rel="manifest" href="manifest.webmanifest?v=20261226c">
+<link rel="manifest" href="manifest.webmanifest?v=20261227a">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=20261226c">
+<link rel="stylesheet" href="styles.css?v=20261227a">
 <script src="vendor/supabase-js.min.js"></script>
-<script src="config.js?v=20261226c"></script>
+<script src="config.js?v=20261227a"></script>
 </head>
 <body>
 
@@ -32,6 +32,7 @@
       <div class="field">
         <input id="fAuthor" name="author" type="text" placeholder="작성자" maxlength="40"
                autocomplete="name" enterkeyhint="next" aria-label="작성자">
+        <p class="field-help" id="helpAuthor">등록된 자치회 회원 이름만 제출할 수 있어요.</p>
         <p class="field-err" id="errAuthor" hidden></p>
       </div>
       <div class="field">
@@ -120,6 +121,7 @@
       </div>
       <div class="dash-actions">
         <button id="btnBackSubmit" class="btn ghost" type="button">제출 화면으로</button>
+        <button id="btnMembers" class="btn ghost" type="button">회원 관리</button>
         <button id="btnSettings" class="btn ghost" type="button">설정</button>
         <button id="btnPrintAll" class="btn print-solid" type="button">전체 월별 인쇄</button>
         <button id="btnPrintMonth" class="btn ghost" type="button" disabled>이 달 문서 인쇄</button>
@@ -150,6 +152,48 @@
     </div>
   </section>
 </main>
+
+<!-- ───────────── 회원 관리 모달 ───────────── -->
+<div id="membersModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="membersTitle">
+  <div class="modal-backdrop" data-close="membersModal"></div>
+  <div class="modal-dialog modal-members">
+    <div class="modal-head">
+      <h2 id="membersTitle">회원 관리</h2>
+      <button class="icon-btn" type="button" data-close="membersModal" aria-label="닫기">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="set-desc members-desc">여기에 등록된 자치회 회원 이름으로만 안건을 제출할 수 있습니다.</p>
+
+      <div class="members-count-row">
+        <span id="membersCount" class="members-count" aria-live="polite">등록된 회원 0명</span>
+        <button id="btnMembersClear" class="btn small danger-ghost" type="button">전체 삭제</button>
+      </div>
+
+      <div class="set-group">
+        <label class="set-label" for="memberName">이름 한 명 추가</label>
+        <div class="member-add-row">
+          <input id="memberName" class="set-input" type="text" maxlength="40"
+                 placeholder="회원 이름" autocomplete="off" enterkeyhint="done">
+          <button id="btnMemberAdd" class="btn btn-primary-solid" type="button">추가</button>
+        </div>
+        <p class="field-err member-msg" id="memberErr" hidden></p>
+
+        <label class="set-label" for="memberBulk">여러 명 한꺼번에 추가 <span class="set-opt">(줄바꿈 또는 쉼표로 구분)</span></label>
+        <textarea id="memberBulk" class="set-input set-textarea" rows="4"
+                  placeholder="예: 김민수&#10;이지은, 박서준"></textarea>
+        <p class="field-err member-msg" id="memberBulkErr" hidden></p>
+        <p class="member-ok" id="memberBulkOk" hidden></p>
+        <button id="btnMemberBulkAdd" class="btn btn-primary-solid" type="button">일괄 추가</button>
+      </div>
+
+      <hr class="set-hr">
+
+      <h3 class="set-h3">등록된 회원</h3>
+      <p class="set-desc" id="membersEmpty">아직 등록된 회원이 없습니다. 위에서 이름을 추가해 주세요.</p>
+      <div id="membersList" class="members-list" aria-live="polite"></div>
+    </div>
+  </div>
+</div>
 
 <!-- ───────────── 설정 모달 ───────────── -->
 <div id="settingsModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -251,6 +295,6 @@
 <!-- 인쇄 전용 출력 루트 (화면에는 숨김, @media print 에서만 표시) -->
 <div id="printRoot" class="print-root print-doc" aria-hidden="true"></div>
 
-<script src="app.js?v=20261226c"></script>
+<script src="app.js?v=20261227a"></script>
 </body>
 </html>
