@@ -7,7 +7,6 @@
   const $$ = U.$$;
   const BASE_CATS = window.HUB_CATEGORIES;
   const CFG = window.HUB_CONFIG;
-  const UPLOAD_MAX = 25 * 1024 * 1024;
 
   const App = {
     state: {
@@ -999,6 +998,18 @@
     inp.click();
   };
 
+  /* 저장소 서버가 파일 크기 한도로 거부(413 Payload too large)하면 실제 서버 한도를 한국어로 안내한다 */
+  const isSizeLimitError = (e) => {
+    const txt = `${(e && e.status) || ""} ${(e && e.statusCode) || ""} ${(e && e.code) || ""} ${(e && e.message) || ""}`;
+    return /413|EntityTooLarge|Payload too large|maximum allowed size|exceeded the maximum/i.test(txt);
+  };
+  const uploadErrorText = (e, file) => {
+    if (isSizeLimitError(e)) {
+      return `‘${file.name}’(${U.bytes(file.size)})은(는) 저장소 서버가 한 번에 받을 수 있는 최대 크기(현재 플랜 전역 한도 50MB)를 넘어 올릴 수 없습니다.`;
+    }
+    return (e && e.message) || "";
+  };
+
   const uploadBatch = async (files, { category, folderId = null, isPublic = false, modalBody = null } = {}) => {
     if (!canManage(category)) { U.toast("이 분류에 파일을 올릴 권한이 없습니다."); return 0; }
     const rows = modalBody ? Array.from(modalBody.querySelectorAll(".up-file")) : [];
@@ -1012,11 +1023,6 @@
     let ok = 0, fail = 0;
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      if (file.size > UPLOAD_MAX) {
-        fail++; setRow(i, "error", "25MB 초과");
-        U.toast(`‘${file.name}’은(는) 25MB를 넘어 올릴 수 없습니다.`, "error");
-        continue;
-      }
       try {
         setRow(i, "", "올리는 중…");
         if (!modalBody) U.toast(`(${i + 1}/${files.length}) ‘${file.name}’ 올리는 중…`);
@@ -1025,8 +1031,10 @@
         ok++;
       } catch (e) {
         console.warn("upload", e);
-        fail++; setRow(i, "error", "실패");
-        U.toast(`‘${file.name}’ 올리기 실패: ${e.message || ""}`, "error");
+        fail++;
+        const sizeErr = isSizeLimitError(e);
+        setRow(i, "error", sizeErr ? "용량 초과" : "실패");
+        U.toast(`‘${file.name}’ 올리기 실패: ${uploadErrorText(e, file)}`, "error");
       }
     }
     await store.loadDocIndex();
@@ -1055,7 +1063,7 @@
       <div class="dropzone" id="upDrop" tabindex="0">
         <div class="dz-ico"><svg class="ic"><use href="#i-upload"/></svg></div>
         <b>파일을 여기로 끌어다 놓거나 눌러서 선택하세요</b>
-        <span>여러 파일을 한 번에 올릴 수 있습니다 · 파일당 25MB까지</span>
+        <span>여러 파일을 한 번에 올릴 수 있습니다</span>
       </div>
       <div class="format-list">
         <span class="format-chip"><b>PDF</b> pdf</span>
@@ -1548,7 +1556,11 @@
       showUnsupported(doc, f);
     } catch (e) {
       console.warn("preview", e);
-      if (isCurrent()) showUnsupported(doc, f, (e && e.message ? e.message + " · " : "") + unsupportedMsg(f.ext));
+      if (isCurrent()) {
+        const tooBig = /memory|allocation|array buffer|RangeError|Invalid string length/i.test(`${(e && e.name) || ""} ${(e && e.message) || ""}`);
+        const prefix = tooBig ? "파일이 너무 커서 브라우저에서 미리보기를 열지 못했습니다. " : (e && e.message ? e.message + " · " : "");
+        showUnsupported(doc, f, prefix + unsupportedMsg(f.ext));
+      }
     }
   };
 

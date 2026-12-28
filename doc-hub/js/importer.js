@@ -8,8 +8,7 @@
    ============================================================= */
 (function () {
   const M = {
-    SUPPORTED: ["hwpx", "docx", "xlsx", "txt", "md", "markdown", "html", "htm", "csv", "pdf"],
-    MAX_BYTES: 25 * 1024 * 1024
+    SUPPORTED: ["hwpx", "docx", "xlsx", "txt", "md", "markdown", "html", "htm", "csv", "pdf"]
   };
 
   const esc = (s) => String(s == null ? "" : s)
@@ -845,7 +844,6 @@
   /* ---------------- 공개 API ---------------- */
   M.parse = async (file) => {
     if (!file) throw new Error("파일이 없습니다.");
-    if (file.size > M.MAX_BYTES) throw new Error(`파일이 너무 큽니다(${(file.size / 1024 / 1024).toFixed(1)}MB). 25MB 이하 파일만 불러올 수 있습니다.`);
     const ext = extOf(file.name);
     const base = String(file.name).replace(/\.[^.]+$/, "");
     if (ext === "hwp") {

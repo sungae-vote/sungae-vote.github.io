@@ -516,8 +516,8 @@ grant select, insert, update, delete on public.hub_profiles, public.hub_folders,
 -- 9. Storage 버킷 (hub-files) — 기존 버킷은 손대지 않음
 -- ----------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('hub-files', 'hub-files', true, 26214400)
-on conflict (id) do update set public = true, file_size_limit = 26214400;
+values ('hub-files', 'hub-files', true, null)
+on conflict (id) do update set public = true, file_size_limit = null;
 
 drop policy if exists hub_files_read on storage.objects;
 create policy hub_files_read on storage.objects for select to anon, authenticated
