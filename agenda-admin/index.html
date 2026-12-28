@@ -10,12 +10,12 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="안건 관리">
-<link rel="manifest" href="manifest.webmanifest?v=20261228a">
+<link rel="manifest" href="manifest.webmanifest?v=20261228b">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=20261228a">
+<link rel="stylesheet" href="styles.css?v=20261228b">
 <script src="vendor/supabase-js.min.js"></script>
-<script src="config.js?v=20261228a"></script>
+<script src="config.js?v=20261228b"></script>
 </head>
 <body>
 
@@ -65,6 +65,11 @@
       <div class="dash-actions">
         <a id="btnBackSubmit" class="btn ghost" href="https://sungae-vote.github.io/agenda/" target="_blank" rel="noopener">제출 화면 ↗</a>
         <button id="btnMembers" class="btn ghost" type="button">회원 관리</button>
+        <button id="btnPushChip" class="btn push-chip" type="button" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z"/><path d="M10.3 19a2 2 0 0 0 3.4 0"/></svg>
+          <span id="btnPushChipTxt">알림 켜기</span>
+        </button>
         <button id="btnSettings" class="btn ghost" type="button">설정</button>
         <button id="btnPrintAll" class="btn print-solid" type="button">전체 월별 인쇄</button>
         <button id="btnPrintMonth" class="btn ghost" type="button" disabled>이 달 문서 인쇄</button>
@@ -204,6 +209,24 @@
 
       <hr class="set-hr">
 
+      <div class="set-group" id="pushGroup">
+        <div class="push-head-row">
+          <h3 class="set-h3">푸시 알림</h3>
+          <span id="pushStateBadge" class="push-badge off">꺼짐</span>
+        </div>
+        <p class="set-desc">새 안건이 등록되면 이 기기로 바로 알림이 옵니다. (아이폰은 홈 화면에 추가한 앱에서만 켜집니다)</p>
+        <p id="pushIosNote" class="push-ios-note" hidden>아이폰에서는 공유 → 홈 화면에 추가 후 연 앱에서 알림을 켤 수 있어요.</p>
+        <p class="push-count" id="pushCount">등록된 기기 0대</p>
+        <div class="push-btn-row">
+          <button id="btnPushOn" class="btn btn-primary-solid" type="button">알림 켜기</button>
+          <button id="btnPushTest" class="btn ghost" type="button">테스트 알림 보내기</button>
+          <button id="btnPushOff" class="btn ghost" type="button">알림 끄기</button>
+        </div>
+        <p class="push-msg" id="pushMsg" hidden></p>
+      </div>
+
+      <hr class="set-hr">
+
       <div class="set-group">
         <h3 class="set-h3">관리자 PIN 변경</h3>
         <p class="set-desc">숫자 4~8자로 정해 주세요. 바꾸면 다른 기기에서도 새 PIN으로 들어갑니다.</p>
@@ -279,6 +302,6 @@
 <!-- 인쇄 전용 출력 루트 (화면에는 숨김, @media print 에서만 표시) -->
 <div id="printRoot" class="print-root print-doc" aria-hidden="true"></div>
 
-<script src="app.js?v=20261228a"></script>
+<script src="app.js?v=20261228b"></script>
 </body>
 </html>

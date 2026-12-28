@@ -17,5 +17,9 @@ window.AGENDA_CONFIG = {
   STATUSES: ["접수", "검토중", "반영", "보류"],
 
   /* 대시보드 자동 새로고침 주기(ms) — 다른 기기에서 올라온 안건 반영 */
-  REFRESH_MS: 15000
+  REFRESH_MS: 15000,
+
+  /* 새 안건 즉시 푸시(Web Push) — VAPID 공개키만. 개인키는 Edge Function 시크릿에만 있음 */
+  VAPID_PUBLIC_KEY: "BGeJl5z4-dePL_0XOBUMoItUQvYJs-wRSbgJnJEV4zu-HpNpJp7vsBnEZTUwoutviCtdkESJQByMBImf7qkpr70",
+  PUSH_URL: "https://cscpxqyvtdypttyrlfrz.supabase.co/functions/v1/agenda-push"
 };

@@ -1,13 +1,13 @@
 /* 자치회 안건 관리 · 서비스 워커 (앱 껍데기만 캐시, 데이터는 항상 네트워크) */
-const CACHE = 'agenda-admin-20261228a';
+const CACHE = 'agenda-admin-20261228b';
 const CORE = [
   './',
   './index.html',
-  './styles.css?v=20261228a',
-  './config.js?v=20261228a',
-  './app.js?v=20261228a',
+  './styles.css?v=20261228b',
+  './config.js?v=20261228b',
+  './app.js?v=20261228b',
   './vendor/supabase-js.min.js',
-  './manifest.webmanifest?v=20261228a',
+  './manifest.webmanifest?v=20261228b',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png'
@@ -56,5 +56,39 @@ self.addEventListener('fetch', (event) => {
       }
       return res;
     }))
+  );
+});
+
+/* ───────────── Web Push (새 안건 등록 알림) ───────────── */
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  const title = (data && data.title) || '새 안건 등록';
+  const options = {
+    body: (data && data.body) || '',
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    data: { url: (data && data.url) || './' }
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if (c.url.indexOf('/agenda-admin/') !== -1) {
+          if ('navigate' in c) c.navigate(target).catch(() => {});
+          return c.focus();
+        }
+      }
+      return self.clients.openWindow(target);
+    })
   );
 });

@@ -307,10 +307,13 @@
     $("adminDash").hidden = false;
     window.scrollTo(0, 0);
     startAutoRefresh();
+    refreshPushState();
   }
   function adminLock(msg) {
     try { sessionStorage.removeItem(PIN_KEY); } catch (e) {}
     state.admin.pin = "";
+    var pushChip = $("btnPushChip");
+    if (pushChip) pushChip.hidden = true;
     state.admin.items = [];
     state.admin.dirty = {};
     state.admin.members = [];
@@ -587,6 +590,218 @@
     }).catch(function (err) {
       bioGateErr(bioErrText(err));
     }).then(done);
+  }
+
+  /* ───────────── Web Push (새 안건 알림) ───────────── */
+  var pushBusy = false;
+
+  function pushSupported() {
+    return ("serviceWorker" in navigator) && ("PushManager" in window) && ("Notification" in window);
+  }
+  function isIOSDevice() {
+    var ua = navigator.userAgent || "";
+    if (/iP(hone|ad|od)/.test(ua)) return true;
+    return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  }
+  function isStandalonePWA() {
+    try {
+      if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+    } catch (e) {}
+    return navigator.standalone === true;
+  }
+  function pushNeedsHomeScreen() {
+    // 아이폰 Safari 탭에서 연 경우 — 홈 화면에 추가한 앱(standalone)에서만 Web Push 가능
+    return isIOSDevice() && !isStandalonePWA();
+  }
+  function urlBase64ToUint8Array(base64String) {
+    var padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    var base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    var raw = atob(base64);
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function pushMsg(text, kind) {
+    var el = $("pushMsg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "push-msg" + (kind ? " " + kind : "");
+    el.hidden = !text;
+  }
+  function setPushBadge(stateKey) {
+    var badge = $("pushStateBadge");
+    if (!badge) return;
+    if (stateKey === "on") { badge.textContent = "켜짐"; badge.className = "push-badge on"; }
+    else if (stateKey === "need_home") { badge.textContent = "홈 화면 추가 필요"; badge.className = "push-badge need"; }
+    else { badge.textContent = "꺼짐"; badge.className = "push-badge off"; }
+  }
+  function getPushSubscription() {
+    if (!pushSupported()) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration().then(function (reg) {
+      return reg ? reg.pushManager.getSubscription() : null;
+    }).catch(function () { return null; });
+  }
+  function refreshPushUI(sub) {
+    var supported = pushSupported();
+    var needHome = pushNeedsHomeScreen();
+    var on = !!sub;
+    var iosNote = $("pushIosNote");
+    if (iosNote) iosNote.hidden = !needHome;
+    setPushBadge(needHome ? "need_home" : (on ? "on" : "off"));
+    var btnOn = $("btnPushOn");
+    if (btnOn) {
+      btnOn.hidden = on || needHome;
+      btnOn.disabled = !supported || pushBusy;
+    }
+    var btnOff = $("btnPushOff");
+    if (btnOff) {
+      btnOff.hidden = !on;
+      btnOff.disabled = pushBusy;
+    }
+    var btnTest = $("btnPushTest");
+    if (btnTest) btnTest.disabled = pushBusy || !state.admin.authed;
+    // 대시보드 상단 안내 칩: 이 기기 알림이 꺼져 있을 때만
+    var chip = $("btnPushChip");
+    if (chip) chip.hidden = on || !state.admin.authed;
+    refreshPushCount();
+  }
+  function refreshPushState() {
+    getPushSubscription().then(function (sub) { refreshPushUI(sub); });
+  }
+  function refreshPushCount() {
+    var el = $("pushCount");
+    if (!el || !state.admin.authed || !state.admin.pin) return;
+    sb.rpc("agenda_admin_push_count", { p_pin: state.admin.pin }).then(function (res) {
+      if (res.error) {
+        if (isPinMismatch(res.error)) { closeModal("settingsModal"); adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요."); return; }
+        return;
+      }
+      el.textContent = "등록된 기기 " + (res.data == null ? 0 : res.data) + "대";
+    }).catch(function () {});
+  }
+  function enablePush() {
+    if (pushBusy) return;
+    if (pushNeedsHomeScreen()) {
+      pushMsg("아이폰에서는 공유 → 홈 화면에 추가 후 연 앱에서 알림을 켤 수 있어요.", "err");
+      return;
+    }
+    if (!pushSupported()) {
+      pushMsg("이 브라우저에서는 알림을 켤 수 없습니다.", "err");
+      return;
+    }
+    if (!CFG.VAPID_PUBLIC_KEY || !CFG.PUSH_URL) {
+      pushMsg("알림 설정이 준비되지 않았습니다.", "err");
+      return;
+    }
+    pushBusy = true;
+    pushMsg("알림을 켜는 중...");
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== "granted") {
+        pushMsg("알림 권한이 거부되었습니다. 아이폰 설정 → 알림에서 이 앱을 허용해 주세요.", "err");
+        return;
+      }
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (existing) {
+          return existing || reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(CFG.VAPID_PUBLIC_KEY)
+          });
+        }).then(function (sub) {
+          var json = sub.toJSON ? sub.toJSON() : {};
+          var keys = (json && json.keys) || {};
+          return sb.rpc("agenda_admin_save_push_sub", {
+            p_pin: state.admin.pin,
+            p_endpoint: sub.endpoint,
+            p_p256dh: keys.p256dh || "",
+            p_auth: keys.auth || "",
+            p_user_agent: (navigator.userAgent || "").slice(0, 300)
+          }).then(function (res) {
+            if (res.error) {
+              if (isPinMismatch(res.error)) { closeModal("settingsModal"); adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요."); return; }
+              pushMsg(errText(res.error, "알림을 저장하지 못했습니다."), "err");
+              return;
+            }
+            var count = (res.data && typeof res.data.count === "number") ? res.data.count : null;
+            if (count !== null && $("pushCount")) $("pushCount").textContent = "등록된 기기 " + count + "대";
+            pushMsg("이 기기의 알림을 켰습니다.", "ok");
+            refreshPushUI(sub);
+          });
+        });
+      });
+    }).catch(function (err) {
+      var n = err && err.name ? err.name : "";
+      var msg = "알림을 켜지 못했습니다. 잠시 뒤 다시 시도해 주세요.";
+      if (n === "NotAllowedError") msg = "알림 권한이 거부되었습니다. 아이폰 설정 → 알림에서 이 앱을 허용해 주세요.";
+      pushMsg(msg, "err");
+    }).then(function () {
+      pushBusy = false;
+      refreshPushState();
+    });
+  }
+  function disablePush() {
+    if (pushBusy) return;
+    pushBusy = true;
+    pushMsg("알림을 끄는 중...");
+    getPushSubscription().then(function (sub) {
+      if (!sub) {
+        pushMsg("이 기기는 알림이 꺼져 있습니다.");
+        return;
+      }
+      return sb.rpc("agenda_admin_delete_push_sub", {
+        p_pin: state.admin.pin, p_endpoint: sub.endpoint
+      }).then(function (res) {
+        if (res.error) {
+          if (isPinMismatch(res.error)) { closeModal("settingsModal"); adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요."); return; }
+          pushMsg(errText(res.error, "알림을 끄지 못했습니다."), "err");
+          return;
+        }
+        return sub.unsubscribe().catch(function () {}).then(function () {
+          if (res.data && typeof res.data.count === "number" && $("pushCount")) {
+            $("pushCount").textContent = "등록된 기기 " + res.data.count + "대";
+          }
+          pushMsg("이 기기의 알림을 껐습니다.", "ok");
+        });
+      });
+    }).catch(function () {
+      pushMsg("알림을 끄지 못했습니다. 인터넷 연결을 확인해 주세요.", "err");
+    }).then(function () {
+      pushBusy = false;
+      refreshPushState();
+    });
+  }
+  function sendTestPush() {
+    if (pushBusy || !state.admin.pin) return;
+    if (!CFG.PUSH_URL) { pushMsg("알림 설정이 준비되지 않았습니다.", "err"); return; }
+    pushBusy = true;
+    pushMsg("테스트 알림을 보내는 중...");
+    fetch(CFG.PUSH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "test", pin: state.admin.pin })
+    }).then(function (resp) {
+      return resp.json().catch(function () { return {}; }).then(function (data) {
+        if (resp.status === 401) {
+          closeModal("settingsModal");
+          adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요.");
+          return;
+        }
+        if (!resp.ok || !data.ok) {
+          pushMsg("테스트 알림을 보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "err");
+          return;
+        }
+        var total = typeof data.total === "number" ? data.total : 0;
+        var sent = typeof data.sent === "number" ? data.sent : 0;
+        if (total === 0) pushMsg("등록된 기기가 없습니다. 먼저 알림을 켜 주세요.", "err");
+        else if (sent > 0) pushMsg("테스트 알림을 보냈습니다. (" + sent + "/" + total + "대)", "ok");
+        else pushMsg("테스트 알림을 보내지 못했습니다. 잠시 뒤 다시 시도해 주세요.", "err");
+        if ($("pushCount")) $("pushCount").textContent = "등록된 기기 " + Math.max(total - (data.removed || 0), 0) + "대";
+      });
+    }).catch(function () {
+      pushMsg("테스트 알림을 보내지 못했습니다. 인터넷 연결을 확인해 주세요.", "err");
+    }).then(function () {
+      pushBusy = false;
+      refreshPushState();
+    });
   }
 
   /* ───────────── 관리자: 목록 ───────────── */
@@ -1064,6 +1279,8 @@
     $("setPinErr").hidden = true;
     setBioMsg("");
     refreshBioSettings();
+    pushMsg("");
+    refreshPushState();
     openModal("settingsModal");
   }
 
@@ -1520,6 +1737,17 @@
     $("btnSavePin").addEventListener("click", savePin);
     $("btnBioRegister").addEventListener("click", registerBio);
     $("btnBioRemove").addEventListener("click", removeBio);
+    // 푸시 알림
+    $("btnPushOn").addEventListener("click", enablePush);
+    $("btnPushOff").addEventListener("click", disablePush);
+    $("btnPushTest").addEventListener("click", sendTestPush);
+    $("btnPushChip").addEventListener("click", function () {
+      openSettings();
+      var g = $("pushGroup");
+      if (g && g.scrollIntoView) {
+        setTimeout(function () { try { g.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} }, 80);
+      }
+    });
     $("btnBioLogin").addEventListener("click", loginWithBio);
     $("setTitle").addEventListener("keydown", function (ev) { if (ev.key === "Enter") saveSettings(); });
     $("setLabel").addEventListener("keydown", function (ev) { if (ev.key === "Enter") saveSettings(); });
