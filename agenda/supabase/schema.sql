@@ -43,11 +43,17 @@ create table if not exists public.agenda_settings (
 );
 
 insert into public.agenda_settings (key, value) values
-  ('app_title',      '성애원 아동 자치회 안건 제출'),
-  ('submit_label',   '제출'),
-  ('notice',         ''),
+  ('app_title',        '성애원 아동 자치회 안건 제출'),
+  ('submit_label',     '제출하기'),
+  ('notice',           '성애원 자치회에 제안하고 싶은 안건을 작성해 주세요!'),
+  -- 제출 기한: deadline_date 는 YYYY-MM-DD(빈 문자열이면 상시 접수), deadline_enforce 는 'true'/'false'
+  ('deadline_date',    '2026-12-31'),
+  ('deadline_enforce', 'true'),
+  -- 구글 시트 연동: sheets_webhook_url 은 Apps Script 웹 앱 URL(빈 값이면 미연동), sheets_sheet_url 은 시트 열기 링크
+  ('sheets_webhook_url', ''),
+  ('sheets_sheet_url',   'https://docs.google.com/spreadsheets/d/1Nd53B1Jl4JVZYWZY1Q0Hyh2G_iiXF_rNxk8obxyCGYc/edit'),
   -- 초기 관리자 PIN: 2027  (sha256 hex, 투표 앱과 같은 방식)
-  ('admin_pin_hash', '5313e5bf17148de844ff74be3663d47c6e361ca469b30a36337701233c89a15e')
+  ('admin_pin_hash',     '5313e5bf17148de844ff74be3663d47c6e361ca469b30a36337701233c89a15e')
 on conflict (key) do nothing;
 
 -- 3) 권한 · RLS -------------------------------------------------
@@ -97,9 +103,13 @@ security definer
 set search_path = public
 as $$
   select jsonb_build_object(
-    'app_title',    coalesce((select value from public.agenda_settings where key = 'app_title'), '성애원 아동 자치회 안건 제출'),
-    'submit_label', coalesce((select value from public.agenda_settings where key = 'submit_label'), '제출'),
-    'notice',       coalesce((select value from public.agenda_settings where key = 'notice'), '')
+    'app_title',        coalesce((select value from public.agenda_settings where key = 'app_title'), '성애원 아동 자치회 안건 제출'),
+    'submit_label',     coalesce((select value from public.agenda_settings where key = 'submit_label'), '제출하기'),
+    'notice',           coalesce((select value from public.agenda_settings where key = 'notice'), ''),
+    'deadline_date',    coalesce((select value from public.agenda_settings where key = 'deadline_date'), ''),
+    'deadline_enforce', coalesce((select value from public.agenda_settings where key = 'deadline_enforce'), 'false') = 'true',
+    'sheets_connected', coalesce((select value from public.agenda_settings where key = 'sheets_webhook_url'), '') <> '',
+    'sheets_sheet_url', coalesce((select value from public.agenda_settings where key = 'sheets_sheet_url'), '')
   );
 $$;
 
@@ -120,6 +130,8 @@ declare
   v_title      text := btrim(coalesce(p_title, ''));
   v_content    text := btrim(coalesce(p_content, ''));
   v_suggestion text := btrim(coalesce(p_suggestion, ''));
+  v_deadline   text;
+  v_enforce    boolean;
   v_row        public.agenda_submissions;
 begin
   if char_length(v_author) < 1 then
@@ -151,11 +163,29 @@ begin
     raise exception '건의사항은 2000자까지 쓸 수 있습니다.' using errcode = 'P0001';
   end if;
 
+  -- 제출 기한 확인 (Asia/Seoul 기준 오늘 날짜 > 기한 날짜 && 자동 마감 켜짐)
+  select coalesce((select value from public.agenda_settings where key = 'deadline_date'), '')
+    into v_deadline;
+  v_enforce := coalesce((select value from public.agenda_settings where key = 'deadline_enforce'), 'false') = 'true';
+  if v_enforce and v_deadline <> '' then
+    begin
+      if (now() at time zone 'Asia/Seoul')::date > v_deadline::date then
+        raise exception '제출 기한이 마감되었습니다.' using errcode = 'P0001';
+      end if;
+    exception when invalid_datetime_format or datetime_field_overflow then
+      null; -- 기한 값이 잘못 저장돼 있으면 마감을 적용하지 않습니다.
+    end;
+  end if;
+
   insert into public.agenda_submissions (author, title, content, suggestion)
   values (v_author, v_title, v_content, v_suggestion)
   returning * into v_row;
 
-  return jsonb_build_object('no', v_row.no, 'created_at', v_row.created_at);
+  return jsonb_build_object(
+    'no', v_row.no,
+    'created_at', v_row.created_at,
+    'sheets_webhook_url', coalesce((select value from public.agenda_settings where key = 'sheets_webhook_url'), '')
+  );
 end;
 $$;
 
@@ -312,6 +342,90 @@ begin
   on conflict (key) do update set value = excluded.value, updated_at = now();
 
   return jsonb_build_object('app_title', v_title, 'submit_label', v_label, 'notice', v_notice);
+end;
+$$;
+
+-- 12-2) 관리자: 제출 기한 저장 ---------------------------------
+create or replace function public.agenda_admin_save_deadline(
+  p_pin              text,
+  p_deadline_date    text,
+  p_deadline_enforce boolean
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_date    text := btrim(coalesce(p_deadline_date, ''));
+  v_enforce boolean := coalesce(p_deadline_enforce, false);
+begin
+  if not public.agenda_check_pin(p_pin) then
+    raise exception 'PIN_MISMATCH' using errcode = 'P0001';
+  end if;
+
+  if v_date <> '' then
+    if v_date !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+      raise exception '제출 기한은 YYYY-MM-DD 형식의 날짜로 입력해 주세요.' using errcode = 'P0001';
+    end if;
+    begin
+      perform v_date::date;
+    exception when others then
+      raise exception '제출 기한 날짜가 올바르지 않습니다.' using errcode = 'P0001';
+    end;
+  end if;
+
+  insert into public.agenda_settings (key, value, updated_at) values
+    ('deadline_date', v_date, now()),
+    ('deadline_enforce', case when v_enforce then 'true' else 'false' end, now())
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+
+  return jsonb_build_object('deadline_date', v_date, 'deadline_enforce', v_enforce);
+end;
+$$;
+
+-- 12-3) 관리자: 구글 시트 연동 URL 저장 -------------------------
+create or replace function public.agenda_admin_save_sheets_url(
+  p_pin         text,
+  p_webhook_url text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_url text := btrim(coalesce(p_webhook_url, ''));
+begin
+  if not public.agenda_check_pin(p_pin) then
+    raise exception 'PIN_MISMATCH' using errcode = 'P0001';
+  end if;
+  if v_url <> '' and v_url !~ '^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec(\?.*)?$' then
+    raise exception '구글 Apps Script 웹 앱 URL(https://script.google.com/macros/s/.../exec)을 입력해 주세요.' using errcode = 'P0001';
+  end if;
+  insert into public.agenda_settings (key, value, updated_at) values ('sheets_webhook_url', v_url, now())
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  return jsonb_build_object('sheets_webhook_url', v_url, 'sheets_connected', v_url <> '');
+end;
+$$;
+
+-- 12-4) 관리자: 구글 시트 연동 정보 읽기 (설정 화면 채우기용) -----
+create or replace function public.agenda_admin_sheets_info(p_pin text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.agenda_check_pin(p_pin) then
+    raise exception 'PIN_MISMATCH' using errcode = 'P0001';
+  end if;
+  return jsonb_build_object(
+    'sheets_webhook_url', coalesce((select value from public.agenda_settings where key = 'sheets_webhook_url'), ''),
+    'sheets_sheet_url',   coalesce((select value from public.agenda_settings where key = 'sheets_sheet_url'), ''),
+    'sheets_connected',   coalesce((select value from public.agenda_settings where key = 'sheets_webhook_url'), '') <> ''
+  );
 end;
 $$;
 
@@ -496,6 +610,9 @@ revoke all on function public.agenda_admin_update(text, uuid, text, text) from p
 revoke all on function public.agenda_admin_delete(text, uuid)           from public;
 revoke all on function public.agenda_admin_clear(text)                  from public;
 revoke all on function public.agenda_admin_save_settings(text, text, text, text) from public;
+revoke all on function public.agenda_admin_save_deadline(text, text, boolean) from public;
+revoke all on function public.agenda_admin_save_sheets_url(text, text) from public;
+revoke all on function public.agenda_admin_sheets_info(text) from public;
 revoke all on function public.agenda_admin_change_pin(text, text)       from public;
 revoke all on function public.agenda_admin_list_members(text)           from public;
 revoke all on function public.agenda_admin_add_member(text, text)       from public;
@@ -511,6 +628,9 @@ grant execute on function public.agenda_admin_update(text, uuid, text, text) to 
 grant execute on function public.agenda_admin_delete(text, uuid)           to anon, authenticated;
 grant execute on function public.agenda_admin_clear(text)                  to anon, authenticated;
 grant execute on function public.agenda_admin_save_settings(text, text, text, text) to anon, authenticated;
+grant execute on function public.agenda_admin_save_deadline(text, text, boolean) to anon, authenticated;
+grant execute on function public.agenda_admin_save_sheets_url(text, text) to anon, authenticated;
+grant execute on function public.agenda_admin_sheets_info(text) to anon, authenticated;
 grant execute on function public.agenda_admin_change_pin(text, text)       to anon, authenticated;
 grant execute on function public.agenda_admin_list_members(text)           to anon, authenticated;
 grant execute on function public.agenda_admin_add_member(text, text)       to anon, authenticated;

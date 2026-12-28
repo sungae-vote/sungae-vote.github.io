@@ -2,7 +2,7 @@
    자치회 안건 제출 · styles
    ========================================================= */
 :root {
-  --bg: #eceef1;
+  --bg: #fafbff;
   --card: #ffffff;
   --ink: #1f2328;
   --body: #2b3038;
@@ -53,9 +53,9 @@ button { cursor: pointer; }
 }
 .view-submit {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: calc(32px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom));
+  padding: calc(14px + env(safe-area-inset-top)) 12px calc(22px + env(safe-area-inset-bottom));
 }
 .card {
   background: var(--card);
@@ -63,77 +63,148 @@ button { cursor: pointer; }
   box-shadow: var(--shadow);
 }
 
-/* ─────────── 제출 카드 ─────────── */
-.submit-card {
+/* ─────────── 제출 화면 (블루 배너 · 폼 카드) ─────────── */
+.submit-wrap {
   width: 100%;
-  max-width: 880px;
-  padding: 54px 64px 58px;
+  max-width: 560px;
 }
-.card-head {
+.submit-topbar {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 42px;
-}
-.app-title {
-  margin: 0;
-  font-size: 34px;
-  font-weight: 800;
-  letter-spacing: -0.6px;
-  line-height: 1.25;
-  color: var(--ink);
-  word-break: keep-all;
+  justify-content: flex-end;
+  margin-bottom: 4px;
 }
 .admin-link {
   flex: none;
-  background: transparent;
   border: 0;
-  border-radius: 10px;
-  padding: 6px 10px;
-  margin: -4px -6px 0 0;
-  font-size: 15px;
+  border-radius: 9px;
+  background: transparent;
+  padding: 5px 9px;
+  font-size: 13px;
   font-weight: 600;
-  color: #6a727c;
-  letter-spacing: .2px;
+  color: #7b8794;
+  letter-spacing: .1px;
   transition: background .15s, color .15s;
 }
-.admin-link:hover { background: #f1f3f5; color: var(--blue); }
-.admin-link:active { background: #e6e9ed; }
+.admin-link:hover { background: #e7eefe; color: var(--blue); }
+.admin-link:active { background: #d9e5f9; }
 
-.app-notice {
-  margin: -18px 0 26px;
-  padding: 12px 16px;
-  border-radius: 10px;
-  background: var(--blue-soft);
-  color: #1b5a95;
-  font-size: 14.5px;
+.hero-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #e7eefe;
+  border-radius: 20px;
+  padding: 18px 18px 18px 14px;
+  margin-bottom: 14px;
+}
+.hero-ico { flex: none; display: flex; }
+.hero-ico svg { display: block; width: 50px; height: 50px; }
+.hero-text { flex: 1; min-width: 0; }
+.app-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1.28;
+  color: #182337;
+  word-break: keep-all;
+}
+.hero-sub {
+  margin: 5px 0 0;
+  font-size: 13.5px;
   font-weight: 500;
-  white-space: pre-wrap;
-  word-break: break-word;
+  line-height: 1.42;
+  color: #46536a;
+  word-break: keep-all;
+}
+
+.form-card {
+  background: #fff;
+  border: 1px solid #d9e2ec;
+  border-radius: 18px;
+  padding: 16px 16px 18px;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, .04);
+}
+.deadline-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 2px 0 12px;
+}
+.deadline-body { min-width: 0; flex: 1; }
+.deadline-value {
+  margin: 3px 0 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #1b2433;
+}
+.deadline-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #fdecea;
+  color: #c0392b;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.deadline-row.closed .deadline-value > span:first-child { color: #98a2b0; }
+.form-divider {
+  margin: 0 0 14px;
+  border: 0;
+  border-top: 1px solid #e7edf5;
 }
 
 /* ─────────── 입력 칸 ─────────── */
 #submitForm { display: block; }
-.field { margin-bottom: 16px; }
+.field { margin-bottom: 15px; }
+.field:last-child { margin-bottom: 0; }
+.fld-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  line-height: 1.3;
+  color: #1b2433;
+}
+.fld-ico {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+}
+.fld-ico svg { display: block; }
+.fld-opt { font-size: 14.5px; font-weight: 600; color: #4d5a6c; }
 .field input,
 .field textarea {
   display: block;
   width: 100%;
-  border: 1.5px solid var(--line);
+  border: 1.5px solid #cfd8e3;
   border-radius: 10px;
   background: #fff;
-  padding: 16px 18px;
-  font-size: 17px;
+  padding: 0 14px;
+  font-size: 16px;
   line-height: 1.45;
-  color: var(--ink);
+  color: #182337;
   transition: border-color .15s, box-shadow .15s;
   -webkit-appearance: none;
   appearance: none;
 }
-.field input { height: 58px; }
+.field input { height: 48px; }
 .field textarea {
-  min-height: 104px;
+  min-height: 126px;
+  padding: 12px 14px;
   resize: none;
   line-height: 1.55;
 }
@@ -142,14 +213,14 @@ button { cursor: pointer; }
 .pin-input::placeholder,
 .set-input::placeholder,
 .search-input::placeholder {
-  color: var(--placeholder);
+  color: #909dad;
   opacity: 1;
 }
 .field input:focus,
 .field textarea:focus {
   outline: none;
-  border-color: var(--blue);
-  box-shadow: 0 0 0 4px var(--blue-ring);
+  border-color: #2d71d2;
+  box-shadow: 0 0 0 3px rgba(45, 113, 210, .14);
 }
 .field input.invalid,
 .field textarea.invalid {
@@ -157,7 +228,7 @@ button { cursor: pointer; }
 }
 .field input.invalid:focus,
 .field textarea.invalid:focus {
-  box-shadow: 0 0 0 4px rgba(201, 59, 50, .12);
+  box-shadow: 0 0 0 3px rgba(201, 59, 50, .12);
 }
 .field-err {
   margin: 6px 2px 0;
@@ -167,9 +238,64 @@ button { cursor: pointer; }
 }
 .field-help {
   margin: 6px 2px 0;
-  font-size: 13px;
-  color: var(--muted);
+  font-size: 12.5px;
+  color: #7b8794;
 }
+.char-count {
+  margin: 6px 2px 0;
+  text-align: right;
+  font-size: 13px;
+  font-weight: 500;
+  color: #7b8794;
+  letter-spacing: .2px;
+}
+.closed-notice {
+  margin: 12px 0 0;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #fdecea;
+  color: #b03a2e;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+}
+.btn-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 56px;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 16px;
+  background: #2d71d2;
+  color: #fff;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+  box-shadow: 0 6px 16px rgba(45, 113, 210, .26);
+  transition: background .15s, transform .05s, opacity .15s, box-shadow .15s;
+}
+.btn-submit:hover { background: #2463bd; }
+.btn-submit:active { transform: translateY(1px); }
+.btn-submit:disabled { opacity: .5; cursor: default; box-shadow: none; }
+.btn-submit .send-ico { flex: none; transform: translateX(-1px) rotate(-8deg); }
+.submit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 14px 2px 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #5b6778;
+  text-align: center;
+  word-break: keep-all;
+}
+.submit-foot svg { flex: none; }
 
 /* ─────────── 버튼 ─────────── */
 .btn-primary {
@@ -188,11 +314,6 @@ button { cursor: pointer; }
 .btn-primary:hover { background: var(--blue-dark); }
 .btn-primary:active { transform: translateY(1px); }
 .btn-primary:disabled { opacity: .6; cursor: default; }
-.submit-btn {
-  height: 62px;
-  margin-top: 28px;
-  font-size: 19px;
-}
 
 .btn {
   display: inline-flex;
@@ -698,6 +819,39 @@ button { cursor: pointer; }
 .set-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .set-row .set-input { flex: 1; min-width: 150px; }
 
+/* ─────────── 설정: 제출 기한 ─────────── */
+.deadline-edit-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.deadline-edit-row .set-input { flex: 1; min-width: 150px; min-height: 44px; }
+.set-group .deadline-edit-row .btn { margin-top: 0; align-self: stretch; flex: none; padding: 0 14px; font-size: 14px; border-radius: 10px; }
+.deadline-preview { margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+.deadline-preview strong { font-size: 15px; font-weight: 800; color: #1b2433; }
+.set-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; font-weight: 600; color: var(--body); cursor: pointer; }
+.set-check input { width: 17px; height: 17px; margin: 0; accent-color: var(--blue); }
+#setDeadlineErr { margin-top: 8px; }
+
+/* ─────────── 설정: 구글 시트 연동 ─────────── */
+.sheets-status-row { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
+.sheets-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+.sheets-badge.on { background: var(--ok-soft); color: var(--ok); }
+.sheets-badge.off { background: var(--gray-soft); color: #5d6570; }
+.sheets-link { font-size: 13.5px; font-weight: 700; color: var(--blue); text-decoration: none; }
+.sheets-link:hover { text-decoration: underline; }
+.sheets-btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.set-group .sheets-btn-row .btn { margin-top: 0; padding: 9px 14px; font-size: 14px; border-radius: 10px; }
+.sheets-msg { margin: 10px 0 0; font-size: 13px; font-weight: 600; line-height: 1.45; color: var(--body); }
+.sheets-msg.ok { color: var(--ok); }
+.sheets-msg.err { color: var(--danger); }
+.sheets-help { margin: 10px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.sheets-help b { color: var(--body); }
+
 /* ─────────── 회원 관리 모달 ─────────── */
 .modal-members { max-width: 540px; }
 .members-desc { margin: 0 0 14px; }
@@ -917,17 +1071,28 @@ button { cursor: pointer; }
   body.print-ready #printRoot .pd-month-title { break-after: avoid; page-break-after: avoid; }
 }
 
+/* ─────────── PC (넓은 화면) ─────────── */
+@media (min-width: 600px) {
+  .view-submit { padding: calc(26px + env(safe-area-inset-top)) 24px calc(36px + env(safe-area-inset-bottom)); }
+  .hero-banner { padding: 22px 22px 22px 18px; border-radius: 22px; gap: 14px; margin-bottom: 18px; }
+  .hero-ico svg { width: 58px; height: 58px; }
+  .app-title { font-size: 27px; letter-spacing: -0.7px; }
+  .hero-sub { margin-top: 6px; font-size: 15px; }
+  .form-card { padding: 20px 22px 22px; }
+  .deadline-row { gap: 10px; padding-bottom: 16px; }
+  .deadline-value { font-size: 17px; }
+  .fld-label { font-size: 17px; }
+  .fld-opt { font-size: 15px; }
+  .field { margin-bottom: 18px; }
+  .field input { height: 50px; }
+  .field textarea { min-height: 148px; }
+  .char-count { font-size: 13.5px; }
+  .btn-submit { height: 60px; margin-top: 18px; font-size: 20px; }
+  .submit-foot { margin-top: 15px; font-size: 13.5px; }
+}
+
 /* ─────────── 모바일 ─────────── */
 @media (max-width: 720px) {
-  .view-submit { padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); align-items: center; }
-  .submit-card { padding: 26px 20px 24px; border-radius: 22px; }
-  .card-head { margin-bottom: 20px; }
-  .app-title { font-size: 25px; letter-spacing: -0.4px; }
-  .admin-link { font-size: 14px; padding: 5px 8px; }
-  .field { margin-bottom: 11px; }
-  .field input { height: 52px; padding: 13px 15px; font-size: 16px; }
-  .field textarea { padding: 13px 15px; font-size: 16px; min-height: 84px; }
-  .submit-btn { height: 54px; margin-top: 18px; font-size: 17.5px; }
   .done-card { padding: 36px 22px 26px; border-radius: 22px; }
   .done-title { font-size: 21px; }
 

@@ -10,6 +10,7 @@
   var STATUSES = CFG.STATUSES || ["접수", "검토중", "반영", "보류"];
   var REFRESH_MS = CFG.REFRESH_MS || 15000;
   var PIN_KEY = "agenda_admin_pin";
+  var CONTENT_MAX = 1000;
 
   var sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
@@ -20,8 +21,13 @@
   var state = {
     settings: {
       app_title: CFG.DEFAULT_APP_TITLE || "자치회 안건 제출",
-      submit_label: CFG.DEFAULT_SUBMIT_LABEL || "제출",
-      notice: ""
+      submit_label: CFG.DEFAULT_SUBMIT_LABEL || "제출하기",
+      notice: "",
+      deadline_date: "",
+      deadline_enforce: false,
+      sheets_connected: false,
+      sheets_sheet_url: "",
+      sheets_webhook_url: ""
     },
     view: "submit",
     submitting: false,
@@ -96,6 +102,217 @@
     var m = err && err.message ? String(err.message) : "";
     return m.indexOf("자치회 회원") !== -1;
   }
+  function isDeadlineError(err) {
+    var m = err && err.message ? String(err.message) : "";
+    return m.indexOf("제출 기한") !== -1;
+  }
+
+  /* ───────────── 제출 기한(deadline) ───────────── */
+  function parseIsoDate(s) {
+    if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    var p = String(s).split("-");
+    var y = parseInt(p[0], 10), m = parseInt(p[1], 10), d = parseInt(p[2], 10);
+    var dt = new Date(y, m - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return null;
+    return dt;
+  }
+  function fmtDeadlineText(s) {
+    var d = parseIsoDate(s);
+    if (!d) return "상시 접수";
+    var wd = ["일", "월", "화", "수", "목", "금", "토"][d.getDay()];
+    return (d.getMonth() + 1) + "월 " + d.getDate() + "일 (" + wd + ") 까지";
+  }
+  function todaySeoulIso() {
+    try {
+      var s = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(new Date());
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    } catch (e) {}
+    var d = new Date();
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1, 2) + "-" + pad(d.getDate(), 2);
+  }
+  function isDeadlineClosed() {
+    var dl = state.settings.deadline_date;
+    if (!dl || !state.settings.deadline_enforce) return false;
+    if (!parseIsoDate(dl)) return false;
+    return todaySeoulIso() > dl;
+  }
+  function updateCharCount() {
+    var c = $("fContent"), el = $("charCount");
+    if (!c || !el) return;
+    el.textContent = c.value.length + " / " + CONTENT_MAX;
+  }
+  function renderDeadline() {
+    var dl = state.settings.deadline_date;
+    var closed = isDeadlineClosed();
+    var txt = $("deadlineText");
+    if (txt) txt.textContent = fmtDeadlineText(dl);
+    var badge = $("deadlineBadge");
+    if (badge) badge.hidden = !closed;
+    var row = $("deadlineRow");
+    if (row) row.classList.toggle("closed", closed);
+    var note = $("closedNotice");
+    if (note) note.hidden = !closed;
+    var btn = $("btnSubmit");
+    if (btn) btn.disabled = closed && !state.submitting;
+  }
+  function updateDeadlinePreview() {
+    var el = $("setDeadlinePreview");
+    var inp = $("setDeadlineDate");
+    if (el && inp) el.textContent = fmtDeadlineText(inp.value.trim());
+  }
+
+  /* ───────────── 구글 시트 연동 (Apps Script 웹 앱) ───────────── */
+  var APPS_SCRIPT_CODE = "/**\n * 성애원 아동 자치회 「안건 제출」 앱 → 구글 시트 자동 기록\n * ------------------------------------------------------------\n * · 안건 제출 앱이 보낸 POST 요청만 받아 '안건제출' 탭에 새 행을 추가합니다.\n * · GET 요청으로는 아무 내용도 돌려주지 않습니다 (시트 내용은 절대 노출하지 않음).\n *\n * 사용법\n *  1) 시트(성애원 아동 자치회 안건 제출 내역)에서 확장 프로그램 → Apps Script\n *  2) 이 코드를 Code.gs 에 붙여 넣고 저장(Ctrl+S)\n *  3) 배포 → 새 배포 → 유형 선택: 웹 앱\n *     · 설명: 안건 제출 시트 기록\n *     · 실행: 나\n *     · 액세스 권한: 모든 사용자\n *  4) 배포 후 나오는 웹 앱 URL(https://script.google.com/macros/s/.../exec)을\n *     안건 제출 앱 → 관리자 → 설정 → 구글 시트 연동 에 붙여 넣고 저장\n */\n\nvar SHEET_ID = '1Nd53B1Jl4JVZYWZY1Q0Hyh2G_iiXF_rNxk8obxyCGYc';\nvar SHEET_NAME = '안건제출';\nvar HEADER = ['접수번호', '제출일시', '작성자', '안건 제목', '안건 내용', '건의사항', '상태', '관리자 메모'];\nvar TIMEZONE = 'Asia/Seoul';\n\nfunction doGet() {\n  return json_({ ok: true, service: 'agenda-sheets', message: 'POST only' });\n}\n\nfunction doPost(e) {\n  try {\n    var data = readPayload_(e);\n    var no = text_(data.no);\n    var author = text_(data.author);\n    var title = text_(data.title);\n    if (!no || !author || !title) {\n      return json_({ ok: false, error: 'MISSING_FIELDS' });\n    }\n\n    var ss = SpreadsheetApp.openById(SHEET_ID);\n    var sh = ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];\n    ensureHeader_(sh);\n\n    // 같은 접수번호가 이미 있으면 두 번 쓰지 않습니다.\n    if (findRowByNo_(sh, no) > 0) {\n      return json_({ ok: true, duplicate: true, no: no });\n    }\n\n    var row = [\n      no,\n      formatWhen_(data.createdAt),\n      author,\n      title,\n      text_(data.content),\n      text_(data.suggestion),\n      text_(data.status) || '접수',\n      text_(data.adminNote)\n    ];\n    sh.appendRow(row);\n    var r = sh.getLastRow();\n    sh.getRange(r, 1, 1, HEADER.length).setVerticalAlignment('top').setWrap(true);\n    return json_({ ok: true, no: no, row: r });\n  } catch (err) {\n    return json_({ ok: false, error: String(err) });\n  }\n}\n\nfunction readPayload_(e) {\n  if (e && e.postData && e.postData.contents) {\n    try { return JSON.parse(e.postData.contents); } catch (err) {}\n  }\n  return (e && e.parameter) ? e.parameter : {};\n}\n\nfunction text_(v) {\n  return v === null || v === undefined ? '' : String(v).trim();\n}\n\nfunction formatWhen_(iso) {\n  var d = iso ? new Date(iso) : new Date();\n  if (isNaN(d.getTime())) d = new Date();\n  return Utilities.formatDate(d, TIMEZONE, 'yyyy-MM-dd HH:mm');\n}\n\nfunction ensureHeader_(sh) {\n  if (sh.getLastRow() === 0) {\n    sh.getRange(1, 1, 1, HEADER.length).setValues([HEADER]);\n    return;\n  }\n  var first = sh.getRange(1, 1, 1, HEADER.length).getValues()[0];\n  var empty = true;\n  for (var i = 0; i < first.length; i++) {\n    if (String(first[i]).trim() !== '') { empty = false; break; }\n  }\n  if (empty) sh.getRange(1, 1, 1, HEADER.length).setValues([HEADER]);\n}\n\nfunction findRowByNo_(sh, no) {\n  var last = sh.getLastRow();\n  if (last < 2) return 0;\n  var col = sh.getRange(2, 1, last - 1, 1).getValues();\n  for (var i = 0; i < col.length; i++) {\n    if (String(col[i][0]).trim() === no) return i + 2;\n  }\n  return 0;\n}\n\nfunction json_(obj) {\n  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);\n}\n";
+
+  function renderSheetsStatus() {
+    var badge = $("sheetsBadge");
+    if (badge) {
+      badge.textContent = state.settings.sheets_connected ? "연동됨" : "미연동";
+      badge.className = "sheets-badge " + (state.settings.sheets_connected ? "on" : "off");
+    }
+    var link = $("sheetsOpenLink");
+    if (link) {
+      if (state.settings.sheets_sheet_url) { link.href = state.settings.sheets_sheet_url; link.hidden = false; }
+      else { link.hidden = true; }
+    }
+    var tl = $("btnOpenSheet");
+    if (tl) {
+      if (state.settings.sheets_sheet_url) { tl.href = state.settings.sheets_sheet_url; tl.hidden = false; }
+      else { tl.hidden = true; }
+    }
+  }
+
+  function sheetStatusMsg(text, ok) {
+    var el = $("sheetsMsg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.hidden = !text;
+    el.className = "sheets-msg" + (ok === false ? " err" : (ok ? " ok" : ""));
+  }
+
+  function sendToSheets(url, payload) {
+    if (!url) return;
+    try {
+      fetch(url, {
+        method: "POST",
+        mode: "no-cors",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function loadSheetsInfo() {
+    if (!state.admin.authed || !state.admin.pin) return;
+    sb.rpc("agenda_admin_sheets_info", { p_pin: state.admin.pin }).then(function (res) {
+      if (res.error || !res.data) return;
+      var d = res.data;
+      state.settings.sheets_connected = !!d.sheets_connected;
+      state.settings.sheets_webhook_url = d.sheets_webhook_url || "";
+      if (d.sheets_sheet_url) state.settings.sheets_sheet_url = d.sheets_sheet_url;
+      if ($("setSheetsUrl") && !$("setSheetsUrl").value) $("setSheetsUrl").value = state.settings.sheets_webhook_url || "";
+      renderSheetsStatus();
+    }).catch(function () {});
+  }
+
+  function saveSheetsUrlValue(url, okMsg) {
+    var btn = $("btnSaveSheetsUrl");
+    btn.disabled = true;
+    sb.rpc("agenda_admin_save_sheets_url", { p_pin: state.admin.pin, p_webhook_url: url }).then(function (res) {
+      btn.disabled = false;
+      if (res.error) {
+        if (isPinMismatch(res.error)) { closeModal("settingsModal"); adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요."); return; }
+        sheetStatusMsg(errText(res.error, "저장하지 못했습니다."), false);
+        return;
+      }
+      var d = res.data || {};
+      state.settings.sheets_connected = !!d.sheets_connected;
+      state.settings.sheets_webhook_url = d.sheets_webhook_url || "";
+      renderSheetsStatus();
+      var msg = state.settings.sheets_connected ? "구글 시트 연동을 저장했습니다." : "구글 시트 연동을 해제했습니다.";
+      sheetStatusMsg(msg, true);
+      toast(msg);
+    }).catch(function () {
+      btn.disabled = false;
+      sheetStatusMsg("저장하지 못했습니다. 인터넷 연결을 확인해 주세요.", false);
+    });
+  }
+
+  function saveSheetsUrl() {
+    var url = $("setSheetsUrl").value.trim();
+    sheetStatusMsg("");
+    if (url && url.indexOf("https://script.google.com/macros/s/") !== 0) {
+      sheetStatusMsg("https://script.google.com/macros/s/.../exec 형식의 웹 앱 URL을 입력해 주세요.", false);
+      $("setSheetsUrl").focus();
+      return;
+    }
+    saveSheetsUrlValue(url);
+  }
+
+  function clearSheetsUrl() {
+    $("setSheetsUrl").value = "";
+    sheetStatusMsg("");
+    saveSheetsUrlValue("");
+  }
+
+  function copyAppsScriptCode() {
+    var done = function () {
+      sheetStatusMsg("Apps Script 코드를 복사했습니다. 시트 → 확장 프로그램 → Apps Script에 붙여 넣고 웹 앱으로 배포하세요.", true);
+      toast("Apps Script 코드를 복사했습니다.");
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(APPS_SCRIPT_CODE).then(done).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+    function fallbackCopy() {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = APPS_SCRIPT_CODE;
+        ta.setAttribute("readonly", "readonly");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        if (ok) done();
+        else sheetStatusMsg("복사하지 못했습니다. 코드 파일(google-apps-script/Code.gs)을 사용해 주세요.", false);
+      } catch (e) {
+        sheetStatusMsg("복사하지 못했습니다. 코드 파일(google-apps-script/Code.gs)을 사용해 주세요.", false);
+      }
+    }
+  }
+
+  function testSheetRow() {
+    var url = $("setSheetsUrl").value.trim() || state.settings.sheets_webhook_url || "";
+    sheetStatusMsg("");
+    if (!url) {
+      sheetStatusMsg("먼저 웹 앱 URL을 입력하고 「연동 저장」을 눌러 주세요.", false);
+      return;
+    }
+    var d = new Date();
+    var stamp = d.getFullYear() + pad(d.getMonth() + 1, 2) + pad(d.getDate(), 2) + "-" +
+                pad(d.getHours(), 2) + pad(d.getMinutes(), 2) + pad(d.getSeconds(), 2);
+    var btn = $("btnTestSheet");
+    btn.disabled = true;
+    sendToSheets(url, {
+      no: "TEST-" + stamp,
+      createdAt: d.toISOString(),
+      author: "테스트",
+      title: "[테스트] 시트 연동 확인",
+      content: "테스트 행입니다. 시트 연동이 되면 이 행을 지우면 됩니다.",
+      suggestion: "",
+      status: "테스트",
+      adminNote: "테스트 행"
+    });
+    setTimeout(function () { btn.disabled = false; }, 800);
+    sheetStatusMsg("테스트 행을 보냈습니다. 시트(안건제출 탭)에 새 행이 생겼는지 확인해 주세요.", true);
+  }
+
   function errText(err, fallback) {
     var m = err && err.message ? String(err.message) : "";
     if (!m) return fallback || "문제가 생겼습니다. 잠시 뒤 다시 시도해 주세요.";
@@ -166,18 +383,23 @@
     showGate(msg || "");
   }
 
-  /* ───────────── 설정(앱 제목·버튼 문구·안내) ───────────── */
+  /* ───────────── 설정(앱 제목·버튼 문구·안내·제출 기한) ───────────── */
   function applySettings(s) {
     if (s && typeof s === "object") {
       state.settings.app_title = s.app_title || CFG.DEFAULT_APP_TITLE || "자치회 안건 제출";
-      state.settings.submit_label = s.submit_label || CFG.DEFAULT_SUBMIT_LABEL || "제출";
+      state.settings.submit_label = s.submit_label || CFG.DEFAULT_SUBMIT_LABEL || "제출하기";
       state.settings.notice = s.notice || "";
+      state.settings.deadline_date = typeof s.deadline_date === "string" ? s.deadline_date : "";
+      state.settings.deadline_enforce = !!s.deadline_enforce;
+      state.settings.sheets_connected = !!s.sheets_connected;
+      state.settings.sheets_sheet_url = typeof s.sheets_sheet_url === "string" ? s.sheets_sheet_url : "";
     }
     var t = state.settings.app_title;
     $("appTitle").textContent = t;
     document.title = t;
-    $("btnSubmit").textContent = state.settings.submit_label;
-    var n = $("appNotice");
+    var labelEl = $("btnSubmitTxt") || $("btnSubmit");
+    labelEl.textContent = state.settings.submit_label;
+    var n = $("noticeText");
     if (state.settings.notice) {
       n.textContent = state.settings.notice;
       n.hidden = false;
@@ -185,6 +407,8 @@
       n.textContent = "";
       n.hidden = true;
     }
+    renderDeadline();
+    renderSheetsStatus();
   }
   function loadSettings() {
     return sb.rpc("agenda_public_settings").then(function (res) {
@@ -230,7 +454,7 @@
       !v.title ? "안건 제목을 입력해 주세요." : (v.title.length > 120 ? "안건 제목은 120자까지 쓸 수 있습니다." : ""));
     if (!t && !first) first = $("fTitle");
     var c = setFieldError("fContent", "errContent",
-      !v.content ? "안건 내용을 입력해 주세요." : (v.content.length > 5000 ? "안건 내용은 5000자까지 쓸 수 있습니다." : ""));
+      !v.content ? "안건 내용을 입력해 주세요." : (v.content.length > CONTENT_MAX ? "안건 내용은 " + CONTENT_MAX + "자까지 쓸 수 있습니다." : ""));
     if (!c && !first) first = $("fContent");
     var s = setFieldError("fSuggestion", "errSuggestion",
       v.suggestion.length > 2000 ? "건의사항은 2000자까지 쓸 수 있습니다." : "");
@@ -243,12 +467,18 @@
   function onSubmit(ev) {
     ev.preventDefault();
     if (state.submitting) return;
+    if (isDeadlineClosed()) {
+      renderDeadline();
+      toast("제출 기한이 마감되었습니다.", true);
+      return;
+    }
     if (!validateSubmit()) return;
     var v = readForm();
     var btn = $("btnSubmit");
+    var btnTxt = $("btnSubmitTxt");
     state.submitting = true;
     btn.disabled = true;
-    btn.textContent = "제출 중...";
+    btnTxt.textContent = "제출 중...";
 
     sb.rpc("agenda_submit", {
       p_author: v.author,
@@ -264,12 +494,26 @@
           toast(msg, true);
         } else {
           toast(msg, true);
+          if (isDeadlineError(res.error)) loadSettings();
         }
         return;
       }
       $("doneNo").textContent = fmtNo(res.data.no);
       $("doneAt").textContent = fmtDate(res.data.created_at);
+      if (res.data.sheets_webhook_url) {
+        sendToSheets(res.data.sheets_webhook_url, {
+          no: res.data.no,
+          createdAt: res.data.created_at,
+          author: v.author,
+          title: v.title,
+          content: v.content,
+          suggestion: v.suggestion,
+          status: "접수",
+          adminNote: ""
+        });
+      }
       $("submitForm").reset();
+      updateCharCount();
       ["fAuthor", "fTitle", "fContent", "fSuggestion"].forEach(function (id) {
         $(id).classList.remove("invalid");
       });
@@ -281,14 +525,15 @@
       toast(errText(err, "제출하지 못했습니다. 인터넷 연결을 확인해 주세요."), true);
     }).then(function () {
       state.submitting = false;
-      btn.disabled = false;
-      btn.textContent = state.settings.submit_label;
+      btnTxt.textContent = state.settings.submit_label;
+      renderDeadline();
     });
   }
 
   function resetToSubmit() {
     showView("submit");
     $("submitForm").reset();
+    updateCharCount();
     ["errAuthor", "errTitle", "errContent", "errSuggestion"].forEach(function (id) {
       $(id).hidden = true; $(id).textContent = "";
     });
@@ -1011,6 +1256,14 @@
     $("setTitle").value = state.settings.app_title;
     $("setLabel").value = state.settings.submit_label;
     $("setNotice").value = state.settings.notice || "";
+    $("setDeadlineDate").value = state.settings.deadline_date || "";
+    $("setDeadlineEnforce").checked = !!state.settings.deadline_enforce;
+    $("setDeadlineErr").hidden = true;
+    updateDeadlinePreview();
+    $("setSheetsUrl").value = state.settings.sheets_webhook_url || "";
+    sheetStatusMsg("");
+    renderSheetsStatus();
+    loadSheetsInfo();
     $("setNewPin").value = "";
     $("setNewPin2").value = "";
     $("setPinErr").hidden = true;
@@ -1042,6 +1295,47 @@
     }).catch(function () {
       btn.disabled = false;
       toast("저장하지 못했습니다. 인터넷 연결을 확인해 주세요.", true);
+    });
+  }
+
+  function clearDeadlineInput() {
+    $("setDeadlineDate").value = "";
+    $("setDeadlineErr").hidden = true;
+    updateDeadlinePreview();
+  }
+
+  function saveDeadline() {
+    var date = $("setDeadlineDate").value.trim();
+    var enforce = !!$("setDeadlineEnforce").checked;
+    var errEl = $("setDeadlineErr");
+    errEl.hidden = true;
+    if (date && !parseIsoDate(date)) {
+      errEl.textContent = "제출 기한 날짜를 다시 확인해 주세요.";
+      errEl.hidden = false;
+      return;
+    }
+    var btn = $("btnSaveDeadline");
+    btn.disabled = true;
+    sb.rpc("agenda_admin_save_deadline", {
+      p_pin: state.admin.pin, p_deadline_date: date, p_deadline_enforce: enforce
+    }).then(function (res) {
+      btn.disabled = false;
+      if (res.error) {
+        if (isPinMismatch(res.error)) { closeModal("settingsModal"); adminLock("PIN이 바뀌었습니다. 다시 입력해 주세요."); return; }
+        errEl.textContent = errText(res.error, "제출 기한을 저장하지 못했습니다.");
+        errEl.hidden = false;
+        return;
+      }
+      var data = res.data || { deadline_date: date, deadline_enforce: enforce };
+      state.settings.deadline_date = data.deadline_date || "";
+      state.settings.deadline_enforce = !!data.deadline_enforce;
+      updateDeadlinePreview();
+      renderDeadline();
+      toast("제출 기한을 저장했습니다. (" + fmtDeadlineText(state.settings.deadline_date) + ")");
+    }).catch(function () {
+      btn.disabled = false;
+      errEl.textContent = "저장하지 못했습니다. 인터넷 연결을 확인해 주세요.";
+      errEl.hidden = false;
     });
   }
 
@@ -1316,6 +1610,19 @@
     $("btnAgain").addEventListener("click", resetToSubmit);
     $("btnAdmin").addEventListener("click", openAdmin);
 
+    $("setDeadlineDate").addEventListener("input", function () {
+      $("setDeadlineErr").hidden = true;
+      updateDeadlinePreview();
+    });
+    $("setDeadlineDate").addEventListener("change", updateDeadlinePreview);
+    $("btnDeadlineClear").addEventListener("click", clearDeadlineInput);
+    $("btnSaveDeadline").addEventListener("click", saveDeadline);
+    $("btnSaveSheetsUrl").addEventListener("click", saveSheetsUrl);
+    $("btnClearSheetsUrl").addEventListener("click", clearSheetsUrl);
+    $("btnCopySheetCode").addEventListener("click", copyAppsScriptCode);
+    $("btnTestSheet").addEventListener("click", testSheetRow);
+    $("fContent").addEventListener("input", updateCharCount);
+
     // 관리자 PIN
     $("pinForm").addEventListener("submit", function (ev) {
       ev.preventDefault();
@@ -1488,6 +1795,7 @@
   function init() {
     bindEvents();
     applySettings(null);
+    updateCharCount();
     try { state.admin.pin = sessionStorage.getItem(PIN_KEY) || ""; } catch (e) { state.admin.pin = ""; }
     showView("submit");
     loadSettings();

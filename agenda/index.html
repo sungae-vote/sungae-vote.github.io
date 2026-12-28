@@ -10,51 +10,147 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="성애원 아동 자치회 안건 제출">
-<link rel="manifest" href="manifest.webmanifest?v=20261227b">
+<link rel="manifest" href="manifest.webmanifest?v=20261228a">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=20261227b">
+<link rel="stylesheet" href="styles.css?v=20261228a">
 <script src="vendor/supabase-js.min.js"></script>
-<script src="config.js?v=20261227b"></script>
+<script src="config.js?v=20261228a"></script>
 </head>
 <body>
 
 <!-- ───────────── 안건 제출 화면 ───────────── -->
 <main id="view-submit" class="view view-submit">
-  <section class="card submit-card" aria-labelledby="appTitle">
-    <div class="card-head">
-      <h1 id="appTitle" class="app-title">성애원 아동 자치회 안건 제출</h1>
+  <div class="submit-wrap">
+    <div class="submit-topbar">
       <button id="btnAdmin" class="admin-link" type="button">관리자</button>
     </div>
-    <p id="appNotice" class="app-notice" hidden></p>
 
-    <form id="submitForm" novalidate autocomplete="off">
+    <section class="hero-banner" aria-labelledby="appTitle">
+      <div class="hero-ico" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g transform="rotate(-16 32 32)">
+            <path d="M50 13l8-6" stroke="#2d71d2" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M54 26h8" stroke="#2d71d2" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M51 39l7 5" stroke="#2d71d2" stroke-width="3.6" stroke-linecap="round"/>
+            <path d="M21 38l-4.6 13c-.9 2.6.5 5.2 3 6.1l1.4.5c2.5.9 5.2-.4 6.3-2.8l5.5-12z" fill="#2465bf"/>
+            <rect x="5" y="21.5" width="15" height="19" rx="6" fill="#2465bf"/>
+            <path d="M17 23.5l28-13.5c2.4-1.1 5 .7 5 3.3v37.4c0 2.6-2.6 4.4-5 3.3L17 40.5c-2.4-1.1-4-3.4-4-6v-5c0-2.6 1.6-4.9 4-6z" fill="#ffffff" stroke="#2d71d2" stroke-width="3.4" stroke-linejoin="round"/>
+            <path d="M43 18.5c2.4 4.2 2.4 22.8 0 27" stroke="#2d71d2" stroke-width="3.4" stroke-linecap="round"/>
+          </g>
+        </svg>
+      </div>
+      <div class="hero-text">
+        <h1 id="appTitle" class="app-title">성애원 아동 자치회 안건 제출</h1>
+        <p id="noticeText" class="hero-sub" hidden></p>
+      </div>
+    </section>
+
+    <form id="submitForm" class="form-card" novalidate autocomplete="off">
+      <div class="deadline-row" id="deadlineRow">
+        <span class="fld-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg">
+            <rect x="7" y="2.5" width="2.6" height="5" rx="1.3" fill="#2d71d2"/>
+            <rect x="14.4" y="2.5" width="2.6" height="5" rx="1.3" fill="#2d71d2"/>
+            <rect x="2.5" y="4.5" width="19" height="17" rx="4.5" fill="#2d71d2"/>
+            <g fill="#ffffff">
+              <rect x="6.4" y="10" width="2.8" height="2.8" rx=".6"/>
+              <rect x="10.6" y="10" width="2.8" height="2.8" rx=".6"/>
+              <rect x="14.8" y="10" width="2.8" height="2.8" rx=".6"/>
+              <rect x="6.4" y="14.4" width="2.8" height="2.8" rx=".6"/>
+              <rect x="10.6" y="14.4" width="2.8" height="2.8" rx=".6"/>
+              <rect x="14.8" y="14.4" width="2.8" height="2.8" rx=".6"/>
+            </g>
+          </svg>
+        </span>
+        <div class="deadline-body">
+          <p class="fld-label">제출 기간</p>
+          <p class="deadline-value"><span id="deadlineText">상시 접수</span><span id="deadlineBadge" class="deadline-badge" hidden>마감됨</span></p>
+        </div>
+      </div>
+      <hr class="form-divider">
+
       <div class="field">
-        <input id="fAuthor" name="author" type="text" placeholder="작성자" maxlength="40"
-               autocomplete="name" enterkeyhint="next" aria-label="작성자">
+        <label class="fld-label" for="fAuthor">
+          <span class="fld-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="12" cy="7.6" r="4.3" fill="#2d71d2"/>
+              <path d="M3.8 20.5c0-4.1 3.7-6.9 8.2-6.9s8.2 2.8 8.2 6.9v.6H3.8v-.6z" fill="#2d71d2"/>
+            </svg>
+          </span>
+          <span>작성자</span>
+        </label>
+        <input id="fAuthor" name="author" type="text" placeholder="이름을 입력해 주세요" maxlength="40"
+               autocomplete="name" enterkeyhint="next">
         <p class="field-help" id="helpAuthor">등록된 자치회 회원 이름만 제출할 수 있어요.</p>
         <p class="field-err" id="errAuthor" hidden></p>
       </div>
+
       <div class="field">
-        <input id="fTitle" name="title" type="text" placeholder="안건 제목" maxlength="120"
-               enterkeyhint="next" aria-label="안건 제목">
+        <label class="fld-label" for="fTitle">
+          <span class="fld-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" xmlns="http://www.w3.org/2000/svg">
+              <rect x="3.5" y="2.5" width="17" height="19" rx="4" fill="#2d71d2"/>
+              <g fill="#ffffff">
+                <rect x="7" y="7" width="10" height="2.2" rx="1.1"/>
+                <rect x="7" y="11" width="10" height="2.2" rx="1.1"/>
+                <rect x="7" y="15" width="6.4" height="2.2" rx="1.1"/>
+              </g>
+            </svg>
+          </span>
+          <span>안건 제목</span>
+        </label>
+        <input id="fTitle" name="title" type="text" placeholder="안건 제목을 입력해 주세요" maxlength="120"
+               enterkeyhint="next">
         <p class="field-err" id="errTitle" hidden></p>
       </div>
+
       <div class="field">
-        <textarea id="fContent" name="content" placeholder="안건 내용" rows="3" maxlength="5000"
-                  aria-label="안건 내용"></textarea>
+        <label class="fld-label" for="fContent">
+          <span class="fld-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#2d71d2" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M15.4 4.2l4.4 4.4L8.6 19.8l-5.4 1 1-5.4L15.4 4.2z"/>
+              <path d="M13.2 6.4l4.4 4.4"/>
+            </svg>
+          </span>
+          <span>안건 내용</span>
+        </label>
+        <textarea id="fContent" name="content" placeholder="안건 내용을 자세히 작성해 주세요" rows="4" maxlength="1000"></textarea>
+        <div class="char-count" id="charCount" aria-live="off">0 / 1000</div>
         <p class="field-err" id="errContent" hidden></p>
       </div>
+
       <div class="field">
-        <textarea id="fSuggestion" name="suggestion" placeholder="건의사항" rows="3" maxlength="2000"
-                  aria-label="건의사항 (선택)"></textarea>
-        <p class="field-help" id="helpSuggestion">선택 입력 · 없으면 비워 두셔도 됩니다.</p>
+        <label class="fld-label" for="fSuggestion">
+          <span class="fld-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#2d71d2" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.3 2.3h4.8c.1-.9.6-1.7 1.3-2.3A6 6 0 0 0 12 3z"/>
+              <path d="M9.4 19.2h5.2"/>
+              <path d="M10.4 21.5h3.2"/>
+            </svg>
+          </span>
+          <span>건의사항 <span class="fld-opt">(선택사항)</span></span>
+        </label>
+        <input id="fSuggestion" name="suggestion" type="text" placeholder="추가로 전달하고 싶은 내용이 있다면 작성해 주세요"
+               maxlength="2000" enterkeyhint="done">
         <p class="field-err" id="errSuggestion" hidden></p>
       </div>
-
-      <button id="btnSubmit" class="btn-primary submit-btn" type="submit">제출</button>
     </form>
-  </section>
+
+    <p id="closedNotice" class="closed-notice" hidden>제출 기한이 마감되어 새 안건을 제출할 수 없습니다.</p>
+
+    <button id="btnSubmit" class="btn-submit" type="submit" form="submitForm">
+      <svg class="send-ico" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+      <span id="btnSubmitTxt">제출하기</span>
+    </button>
+
+    <p class="submit-foot">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11.2v5.6" stroke-linecap="round"/><circle cx="12" cy="7.9" r="1.1" fill="currentColor" stroke="none"/></svg>
+      <span>반드시 본인 이름으로 작성해야 제출이 완료됩니다.</span>
+    </p>
+  </div>
 </main>
 
 <!-- ───────────── 접수 완료 화면 ───────────── -->
@@ -126,6 +222,7 @@
         <button id="btnPrintAll" class="btn print-solid" type="button">전체 월별 인쇄</button>
         <button id="btnPrintMonth" class="btn ghost" type="button" disabled>이 달 문서 인쇄</button>
         <button id="btnCsv" class="btn ghost" type="button">CSV 내보내기</button>
+        <a id="btnOpenSheet" class="btn ghost" href="#" target="_blank" rel="noopener" hidden>시트 열기</a>
         <button id="btnLock" class="btn ghost" type="button">잠금</button>
       </div>
     </header>
@@ -220,6 +317,46 @@
 
       <hr class="set-hr">
 
+      <div class="set-group" id="deadlineGroup">
+        <h3 class="set-h3">제출 기한</h3>
+        <p class="set-desc">날짜를 비우거나 「기한 없음」을 누르면 상시 접수로 바뀝니다.</p>
+        <div class="deadline-edit-row">
+          <input id="setDeadlineDate" class="set-input" type="date" aria-label="제출 기한 날짜">
+          <button id="btnDeadlineClear" class="btn ghost" type="button">기한 없음</button>
+        </div>
+        <p class="deadline-preview" aria-live="polite">미리보기 · <strong id="setDeadlinePreview">상시 접수</strong></p>
+        <label class="set-check" for="setDeadlineEnforce">
+          <input id="setDeadlineEnforce" type="checkbox">
+          <span>기한이 지나면 자동으로 제출 마감</span>
+        </label>
+        <p class="field-err" id="setDeadlineErr" hidden></p>
+        <button id="btnSaveDeadline" class="btn btn-primary-solid" type="button">제출 기한 저장</button>
+      </div>
+
+      <hr class="set-hr">
+
+      <div class="set-group" id="sheetsGroup">
+        <h3 class="set-h3">구글 시트 연동</h3>
+        <p class="set-desc">안건이 제출되면 구글 시트에 새 행이 자동으로 추가됩니다.</p>
+        <div class="sheets-status-row">
+          <span id="sheetsBadge" class="sheets-badge off">미연동</span>
+          <a id="sheetsOpenLink" class="sheets-link" href="#" target="_blank" rel="noopener" hidden>시트 열기 ↗</a>
+        </div>
+        <label class="set-label" for="setSheetsUrl">Apps Script 웹 앱 URL</label>
+        <input id="setSheetsUrl" class="set-input" type="url" placeholder="https://script.google.com/macros/s/.../exec"
+               autocomplete="off" spellcheck="false">
+        <div class="sheets-btn-row">
+          <button id="btnSaveSheetsUrl" class="btn btn-primary-solid" type="button">연동 저장</button>
+          <button id="btnClearSheetsUrl" class="btn ghost" type="button">연동 해제</button>
+          <button id="btnCopySheetCode" class="btn ghost" type="button">Apps Script 코드 복사</button>
+          <button id="btnTestSheet" class="btn ghost" type="button">테스트 행 보내기</button>
+        </div>
+        <p class="sheets-msg" id="sheetsMsg" hidden></p>
+        <p class="sheets-help">처음 한 번만: 시트 → 확장 프로그램 → Apps Script에서 코드를 붙여 넣고 <b>웹 앱</b>으로 배포(실행: 나 · 액세스: 모든 사용자)한 뒤, 나오는 URL을 여기에 붙여 넣고 저장하세요. 코드는 「Apps Script 코드 복사」로 복사됩니다.</p>
+      </div>
+
+      <hr class="set-hr">
+
       <div class="set-group">
         <h3 class="set-h3">관리자 PIN 변경</h3>
         <p class="set-desc">숫자 4~8자로 정해 주세요. 바꾸면 다른 기기에서도 새 PIN으로 들어갑니다.</p>
@@ -295,6 +432,6 @@
 <!-- 인쇄 전용 출력 루트 (화면에는 숨김, @media print 에서만 표시) -->
 <div id="printRoot" class="print-root print-doc" aria-hidden="true"></div>
 
-<script src="app.js?v=20261227b"></script>
+<script src="app.js?v=20261228a"></script>
 </body>
 </html>
