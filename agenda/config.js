@@ -13,5 +13,9 @@ window.AGENDA_CONFIG = {
   SUPABASE_ANON_KEY: "sb_publishable_u7v0ZJnps83muvhT73sfew_En8o6PDY",
 
   DEFAULT_APP_TITLE: "성애원 아동 자치회 안건 제출",
-  DEFAULT_SUBMIT_LABEL: "제출하기"
+  DEFAULT_SUBMIT_LABEL: "제출하기",
+
+  // 안건 제출 즉시 푸시 알림(ntfy.sh) — 추측 어려운 비공개 랜덤 토픽.
+  // 알림 본문에는 작성자·제목·내용을 넣지 않고 접수번호만 보냅니다.
+  NTFY_TOPIC: "sungae-ag-a03c31aed2ba44aa"
 };

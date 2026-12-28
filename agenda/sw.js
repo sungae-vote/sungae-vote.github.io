@@ -1,13 +1,13 @@
 /* 자치회 안건 제출 · 서비스 워커 (앱 껍데기만 캐시, 데이터는 항상 네트워크) */
-const CACHE = 'agenda-20261228b';
+const CACHE = 'agenda-20261228c';
 const CORE = [
   './',
   './index.html',
-  './styles.css?v=20261228b',
-  './config.js?v=20261228b',
-  './app.js?v=20261228b',
+  './styles.css?v=20261228c',
+  './config.js?v=20261228c',
+  './app.js?v=20261228c',
   './vendor/supabase-js.min.js',
-  './manifest.webmanifest?v=20261228b',
+  './manifest.webmanifest?v=20261228c',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png'
