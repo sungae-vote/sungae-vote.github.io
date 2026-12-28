@@ -63,6 +63,7 @@ a { color: var(--blue); }
   position: sticky; top: 0; z-index: 50;
 }
 .brand { display: flex; align-items: center; gap: 10px; border: none; background: none; padding: 0; text-align: left; color: inherit; }
+.brand-logo { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: #FDF6EC; object-fit: cover; flex: none; display: block; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-text strong {
   font-size: 17px; font-weight: 800; color: var(--navy); letter-spacing: -.4px;
@@ -837,6 +838,8 @@ body.dragover-file .view-list, body.dragover-file .view-home { box-shadow: inset
   .tq { padding: 7px 8px; border-radius: 7px; }
   .tq span { display: none; }
   .tq .ic { width: 16px; height: 16px; }
+  .brand { gap: 8px; }
+  .brand-logo { width: 28px; height: 28px; }
   .brand-text strong { font-size: 13px; }
   .brand-text strong .brand-year { display: none; }
   .brand-text span { font-size: 10px; }
