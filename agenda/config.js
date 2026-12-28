@@ -15,7 +15,8 @@ window.AGENDA_CONFIG = {
   DEFAULT_APP_TITLE: "성애원 아동 자치회 안건 제출",
   DEFAULT_SUBMIT_LABEL: "제출하기",
 
-  // 안건 제출 즉시 푸시 알림(ntfy.sh) — 추측 어려운 비공개 랜덤 토픽.
+  // 안건 제출 즉시 푸시 알림 — Supabase Edge Function(agenda-push) 프록시.
+  // 브라우저에서 ntfy.sh로 직접 못 보내서(ntfy.sh가 다른 웹사이트 발행 차단) 서버 함수가 대신 발행합니다.
   // 알림 본문에는 작성자·제목·내용을 넣지 않고 접수번호만 보냅니다.
-  NTFY_TOPIC: "sungae-ag-a03c31aed2ba44aa"
+  AGENDA_PUSH_URL: "https://cscpxqyvtdypttyrlfrz.supabase.co/functions/v1/agenda-push"
 };

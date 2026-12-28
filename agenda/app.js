@@ -120,26 +120,20 @@
     } catch (e) {}
   }
 
-  /* ───────────── ntfy 즉시 푸시 (논블로킹 · 개인정보 없음) ───────────── */
+  /* ───────────── 제출 즉시 푸시 (Supabase Edge Function agenda-push · 논블로킹 · 개인정보 없음) ───────────── */
   // 제출 성공 직후 호출. 실패해도 제출 완료 화면에는 영향이 없습니다.
-  // 본문에는 접수번호만 들어가고 작성자 이름·안건 제목·내용·건의사항은 보내지 않습니다.
+  // 접수번호(no)만 서버 함수에 넘기고, 함수가 ntfy.sh로 발행합니다(작성자·제목·내용은 전달 안 함).
   function sendAgendaPush(no) {
     try {
-      var topic = CFG.NTFY_TOPIC;
-      if (!topic) return;
-      fetch("https://ntfy.sh/", {
+      var url = CFG.AGENDA_PUSH_URL;
+      if (!url || typeof no !== "number") return;
+      fetch(url, {
         method: "POST",
         mode: "cors",
         cache: "no-store",
         keepalive: true,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          topic: topic,
-          title: "새 안건이 등록되었습니다! (No. " + fmtNo(no) + ")",
-          message: "안건 관리 사이트에서 확인해 주세요.",
-          click: "https://sungae-vote.github.io/agenda-admin/",
-          priority: 4
-        })
+        body: JSON.stringify({ no: no })
       }).catch(function () {});
     } catch (e) {}
   }
