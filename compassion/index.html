@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>성애원 컴패션 관리</title>
+<meta name="description" content="성애원 아동자치회 컴패션 비 확인표 · 후원 아동 개인 정보 관리">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="컴패션 관리">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest?v=20261229a">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="styles.css?v=20261229a">
+<script src="vendor/supabase-js.min.js"></script>
+<script src="config.js?v=20261229a"></script>
+</head>
+<body>
+
+<!-- ═══════════ PIN 잠금 화면 ═══════════ -->
+<section id="lockScreen" class="lock" aria-label="PIN 잠금">
+  <div class="lock-card">
+    <img class="lock-logo" src="icons/icon-192.png" width="68" height="68" alt="">
+    <p class="lock-eyebrow">성애원 아동자치회 · 한국컴패션</p>
+    <h1 class="lock-title">성애원 컴패션 관리</h1>
+    <p class="lock-sub" id="lockSub">아동 개인 정보 보호를 위해<br>관리자 PIN을 입력해 주세요.</p>
+
+    <div id="bioLoginWrap" class="bio-login-wrap" hidden>
+      <button id="btnBioLogin" class="bio-login-btn" type="button">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 8.5V6.8A2.8 2.8 0 0 1 6.8 4h1.7"/><path d="M15.5 4h1.7A2.8 2.8 0 0 1 20 6.8v1.7"/>
+          <path d="M20 15.5v1.7a2.8 2.8 0 0 1-2.8 2.8h-1.7"/><path d="M8.5 20H6.8A2.8 2.8 0 0 1 4 17.2v-1.7"/>
+          <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/>
+          <path d="M8.5 14.6c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/>
+        </svg>
+        <span id="btnBioLoginTxt">얼굴 인식(Face ID)으로 열기</span>
+      </button>
+      <p id="bioGateMsg" class="bio-gate-msg" hidden></p>
+      <p class="bio-or"><span>또는 PIN 입력</span></p>
+    </div>
+
+    <form id="pinForm" class="pin-form" novalidate autocomplete="off">
+      <div class="pin-field">
+        <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
+               maxlength="8" placeholder="PIN" aria-label="관리자 PIN" autocomplete="off" readonly>
+      </div>
+      <p id="pinErr" class="field-err" role="alert" hidden></p>
+      <div id="keypad" class="keypad" aria-label="숫자 패드">
+        <button type="button" data-k="1">1</button>
+        <button type="button" data-k="2">2</button>
+        <button type="button" data-k="3">3</button>
+        <button type="button" data-k="4">4</button>
+        <button type="button" data-k="5">5</button>
+        <button type="button" data-k="6">6</button>
+        <button type="button" data-k="7">7</button>
+        <button type="button" data-k="8">8</button>
+        <button type="button" data-k="9">9</button>
+        <button type="button" class="kp-fn" data-k="clear" aria-label="지우기">지우기</button>
+        <button type="button" data-k="0">0</button>
+        <button type="button" class="kp-ok" data-k="ok" aria-label="확인">확인</button>
+      </div>
+      <button id="btnPinGo" class="btn primary lock-btn" type="submit">잠금 해제</button>
+    </form>
+    <p class="lock-foot">🔒 아동 사진과 개인 정보는 PIN 잠금 뒤에 안전하게 보관됩니다.</p>
+  </div>
+</section>
+
+<!-- ═══════════ 관리 앱 ═══════════ -->
+<div id="app" class="app" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-logo" src="icons/icon-192.png" width="42" height="42" alt="">
+      <div class="brand-text">
+        <p class="brand-eyebrow">성애원 아동자치회 · 한국컴패션</p>
+        <h1 class="brand-title">성애원 컴패션 관리</h1>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="syncChip" class="sync-chip" title="다른 기기와 자동 동기화 상태">
+        <i class="sync-dot"></i><span id="syncChipTxt">동기화됨</span>
+      </span>
+      <button id="btnRefresh" class="btn ghost icon-btn" type="button" title="지금 새로고침" aria-label="지금 새로고침">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+      </button>
+      <button id="btnLock" class="btn ghost lock-btn-top" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>
+        잠금
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="mainTabs" role="tablist" aria-label="주 메뉴">
+    <button class="tab is-active" data-tab="sheet" role="tab" aria-selected="true" type="button">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg>
+      <span>확인표</span>
+    </button>
+    <button class="tab" data-tab="children" role="tab" aria-selected="false" type="button">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.6-3.6 3.4-5.6 7.2-5.6s6.6 2 7.2 5.6"/></svg>
+      <span>아동 개인 정보</span>
+    </button>
+    <button class="tab" data-tab="settings" role="tab" aria-selected="false" type="button">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.1 1.2L10 21h4l.5-2.6a7 7 0 0 0 2.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>
+      <span>설정</span>
+    </button>
+  </nav>
+
+  <main class="main">
+
+    <!-- ───── 탭 1: 확인표 ───── -->
+    <section id="tab-sheet" class="tab-panel is-active" role="tabpanel">
+      <div class="sheet-toolbar">
+        <div class="year-tabs" id="yearTabs" role="tablist" aria-label="연도"></div>
+        <div class="sheet-actions">
+          <div class="seg-view" id="viewToggle" role="group" aria-label="보기 방식">
+            <button type="button" data-view="table">표 보기</button>
+            <button type="button" data-view="card">카드 보기</button>
+          </div>
+          <button id="btnCsv" class="btn ghost" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4"/><path d="M5 19.5h14"/></svg>
+            CSV
+          </button>
+          <button id="btnPrintSheet" class="btn primary" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7.5" rx="2"/><path d="M7 14h10v6H7z"/></svg>
+            A4 인쇄 / PDF
+          </button>
+        </div>
+      </div>
+      <div id="sheetPaper" class="paper"></div>
+    </section>
+
+    <!-- ───── 탭 2: 아동 개인 정보 ───── -->
+    <section id="tab-children" class="tab-panel" role="tabpanel" hidden>
+      <div class="children-head">
+        <div>
+          <h2 class="panel-title">아동 개인 정보</h2>
+          <p id="childrenSummary" class="muted"></p>
+        </div>
+        <button id="btnAddChild" class="btn primary" type="button">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          아동 등록
+        </button>
+      </div>
+      <div class="children-tools">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+          <input id="childSearch" class="search-input" type="search" placeholder="이름 · 아동번호 · 국가 검색" autocomplete="off">
+        </div>
+        <div class="filter-chips" id="childFilters" role="group" aria-label="상태 필터">
+          <button type="button" data-f="전체" class="is-active">전체</button>
+          <button type="button" data-f="후원중">후원중</button>
+          <button type="button" data-f="종료">종료</button>
+        </div>
+      </div>
+      <div id="childGrid" class="child-grid"></div>
+      <div id="childEmpty" class="empty" hidden>
+        <div class="empty-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-7-4.4-7-9.7A4 4 0 0 1 12 8a4 4 0 0 1 7 2.8c0 5.3-7 9.7-7 9.7z"/></svg>
+        </div>
+        <h3 id="childEmptyTitle">등록된 아동이 없습니다</h3>
+        <p id="childEmptySub" class="muted">오른쪽 위 ‘아동 등록’ 버튼을 눌러 첫 아동을 등록해 주세요.</p>
+        <button id="btnAddChild2" class="btn primary" type="button">+ 아동 등록</button>
+      </div>
+      <p class="privacy-note">🔒 아동 사진과 정보는 관리자 PIN 으로만 열람할 수 있고, 공개 주소로는 접근할 수 없습니다.</p>
+    </section>
+
+    <!-- ───── 탭 3: 설정 ───── -->
+    <section id="tab-settings" class="tab-panel" role="tabpanel" hidden>
+      <div class="settings-grid">
+
+        <section class="set-card">
+          <h2 class="set-title">기본 정보</h2>
+          <p class="set-hint">확인표 위쪽에 표시되는 기관·기부자 정보입니다. 바꾸면 바로 저장됩니다.</p>
+          <label class="field"><span>기관명</span><input id="setOrg" type="text" maxlength="80" autocomplete="off"></label>
+          <label class="field"><span>기부자명</span><input id="setDonor" type="text" maxlength="120" autocomplete="off"></label>
+          <label class="field"><span>매월 기부금 (원)</span><input id="setGoal" type="number" min="0" step="1000" inputmode="numeric"></label>
+          <p class="set-hint" id="setGoalHint">연간 목표: 매월 기부금 × 12</p>
+        </section>
+
+        <section class="set-card">
+          <h2 class="set-title">동 목록</h2>
+          <p class="set-hint">확인표의 열 이름입니다. 이름을 바꾸고 Enter 를 누르면 기존 기록도 새 이름으로 옮겨집니다.</p>
+          <ul id="setBuildings" class="edit-list"></ul>
+          <div class="add-row">
+            <input id="newBuilding" type="text" maxlength="20" placeholder="예: G동" autocomplete="off">
+            <button id="btnAddBuilding" class="btn ghost" type="button">+ 동 추가</button>
+          </div>
+        </section>
+
+        <section class="set-card">
+          <h2 class="set-title">금액 선택지</h2>
+          <p class="set-hint">금액 드롭다운에 나오는 금액입니다. 0원은 ‘선택 안 함’으로 표시됩니다.</p>
+          <div id="setAmounts" class="chip-edit"></div>
+          <div class="add-row">
+            <input id="newAmount" type="number" min="0" step="1000" placeholder="예: 70000" inputmode="numeric">
+            <button id="btnAddAmount" class="btn ghost" type="button">+ 금액 추가</button>
+          </div>
+        </section>
+
+        <section class="set-card">
+          <h2 class="set-title">연도 관리</h2>
+          <p class="set-hint">확인표 상단에 나타나는 연도입니다. 목록에서 빼도 입력한 기록은 남아 있습니다.</p>
+          <div id="setYears" class="chip-edit"></div>
+          <div class="add-row">
+            <input id="newYear" type="number" min="2000" max="2100" placeholder="예: 2028" inputmode="numeric">
+            <button id="btnAddYear" class="btn ghost" type="button">+ 연도 추가</button>
+          </div>
+        </section>
+
+        <section class="set-card">
+          <h2 class="set-title">관리자 PIN 변경</h2>
+          <p class="set-hint">숫자 4~8자리. 변경하면 다른 기기에서는 새 PIN 으로 다시 들어와야 합니다.</p>
+          <label class="field"><span>현재 PIN</span><input id="curPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+          <label class="field"><span>새 PIN</span><input id="newPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+          <label class="field"><span>새 PIN 확인</span><input id="newPin2" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+          <p id="pinChangeMsg" class="set-msg" hidden></p>
+          <button id="btnChangePin" class="btn primary" type="button">PIN 변경</button>
+        </section>
+
+        <section class="set-card">
+          <h2 class="set-title">이 기기 얼굴 인식</h2>
+          <p id="bioDesc" class="set-hint"></p>
+          <p id="bioMsg" class="set-msg" hidden></p>
+          <div class="btn-row">
+            <button id="btnBioRegister" class="btn ghost" type="button">이 기기 등록</button>
+            <button id="btnBioRemove" class="btn ghost" type="button" hidden>등록 해제</button>
+          </div>
+        </section>
+
+        <section class="set-card">
+          <h2 class="set-title">동기화 상태</h2>
+          <p class="set-hint">다른 기기에서 바꾼 내용은 약 15초 안에 자동으로 반영됩니다.</p>
+          <div class="sync-box"><span>마지막 동기화</span><b id="setLastSync">—</b></div>
+          <div class="sync-box"><span>저장 대기</span><b id="setPending">0건</b></div>
+          <div class="btn-row">
+            <button id="btnRefreshNow" class="btn ghost" type="button">지금 새로고침</button>
+            <button id="btnLock2" class="btn ghost" type="button">잠금</button>
+          </div>
+        </section>
+
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- 모달 · 토스트 -->
+<div id="modalRoot" class="modal-root" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="childPrint" class="child-print" aria-hidden="true"></div>
+
+<script src="app.js?v=20261229a"></script>
+</body>
+</html>
