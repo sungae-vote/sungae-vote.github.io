@@ -1,6 +1,6 @@
 /* 성애원 컴패션 후원금 관리 시스템 · 서비스 워커 (앱 껍데기만 캐시, 데이터는 항상 네트워크) */
-const CACHE = 'compassion-20261229c';
-const V = '20261229c';
+const CACHE = 'compassion-20261229d';
+const V = '20261229d';
 const CORE = [
   './',
   './index.html',
