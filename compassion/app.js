@@ -113,7 +113,10 @@
   function rpc(fn, args) {
     return rawRpc(fn, args).catch(function (e) {
       if (isPinErr(e)) {
-        lock("PIN이 변경되었거나 일치하지 않습니다. 다시 입력해 주세요.");
+        // PIN 변경 직후 아직 날아가던 옛 PIN 요청이면 잠그지 않고 조용히 버린다
+        if (!args || args.p_pin === state.pin) {
+          lock("PIN이 변경되었거나 일치하지 않습니다. 다시 입력해 주세요.");
+        }
       }
       throw e;
     });
