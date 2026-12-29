@@ -3,254 +3,402 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>성애원 컴패션 관리</title>
-<meta name="description" content="성애원 아동자치회 컴패션 비 확인표 · 후원 아동 개인 정보 관리">
-<meta name="theme-color" content="#2563eb">
+<title>성애원 컴패션 후원금 관리 시스템</title>
+<meta name="description" content="성애원 아동자치회 컴패션 후원금 관리 시스템 — 대시보드 · 아동 개인 정보 · 확인표 · 수납 내역 · 월별 통계 · 연도별 자료 · 관리자 설정">
+<meta name="theme-color" content="#0f2544">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="컴패션 관리">
+<meta name="apple-mobile-web-app-title" content="컴패션 후원금">
 <meta name="robots" content="noindex, nofollow">
-<link rel="manifest" href="manifest.webmanifest?v=20261229b">
+<link rel="manifest" href="manifest.webmanifest?v=20261229c">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=20261229b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=20261229c">
 <script src="vendor/supabase-js.min.js"></script>
-<script src="config.js?v=20261229b"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="config.js?v=20261229c"></script>
 </head>
 <body>
 
-<!-- ═══════════ PIN 잠금 화면 ═══════════ -->
-<section id="lockScreen" class="lock" aria-label="PIN 잠금">
-  <div class="lock-card">
-    <img class="lock-logo" src="icons/icon-192.png" width="68" height="68" alt="">
-    <p class="lock-eyebrow">성애원 아동자치회 · 한국컴패션</p>
-    <h1 class="lock-title">성애원 컴패션 관리</h1>
-    <p class="lock-sub" id="lockSub">아동 개인 정보 보호를 위해<br>관리자 PIN을 입력해 주세요.</p>
+<!-- ═══════════ 로그인 화면 ═══════════ -->
+<section id="loginScreen" class="login">
+  <div class="login-card">
+    <img class="login-logo" src="icons/icon-192.png" width="64" height="64" alt="">
+    <p class="login-eyebrow">성애원 아동자치회 · 한국컴패션</p>
+    <h1 class="login-title">성애원 컴패션 후원금 관리</h1>
+    <p class="login-sub">역할별 관리자 로그인 후 이용할 수 있습니다.</p>
 
-    <div id="bioLoginWrap" class="bio-login-wrap" hidden>
-      <button id="btnBioLogin" class="bio-login-btn" type="button">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 8.5V6.8A2.8 2.8 0 0 1 6.8 4h1.7"/><path d="M15.5 4h1.7A2.8 2.8 0 0 1 20 6.8v1.7"/>
-          <path d="M20 15.5v1.7a2.8 2.8 0 0 1-2.8 2.8h-1.7"/><path d="M8.5 20H6.8A2.8 2.8 0 0 1 4 17.2v-1.7"/>
-          <circle cx="9" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r="1" fill="currentColor" stroke="none"/>
-          <path d="M8.5 14.6c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8"/>
-        </svg>
-        <span id="btnBioLoginTxt">얼굴 인식(Face ID)으로 열기</span>
-      </button>
-      <p id="bioGateMsg" class="bio-gate-msg" hidden></p>
-      <p class="bio-or"><span>또는 PIN 입력</span></p>
+    <div class="quick-accounts" role="group" aria-label="기본 계정 선택">
+      <button type="button" data-user="president"><b>회장</b><small>president</small></button>
+      <button type="button" data-user="treasurer"><b>회계</b><small>treasurer</small></button>
+      <button type="button" data-user="staff"><b>담당 관리자</b><small>staff</small></button>
     </div>
 
-    <form id="pinForm" class="pin-form" novalidate autocomplete="off">
-      <div class="pin-field">
-        <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*"
-               maxlength="8" placeholder="PIN" aria-label="관리자 PIN" autocomplete="off" readonly>
-      </div>
-      <p id="pinErr" class="field-err" role="alert" hidden></p>
-      <div id="keypad" class="keypad" aria-label="숫자 패드">
-        <button type="button" data-k="1">1</button>
-        <button type="button" data-k="2">2</button>
-        <button type="button" data-k="3">3</button>
-        <button type="button" data-k="4">4</button>
-        <button type="button" data-k="5">5</button>
-        <button type="button" data-k="6">6</button>
-        <button type="button" data-k="7">7</button>
-        <button type="button" data-k="8">8</button>
-        <button type="button" data-k="9">9</button>
-        <button type="button" class="kp-fn" data-k="clear" aria-label="지우기">지우기</button>
-        <button type="button" data-k="0">0</button>
-        <button type="button" class="kp-ok" data-k="ok" aria-label="확인">확인</button>
-      </div>
-      <button id="btnPinGo" class="btn primary lock-btn" type="submit">잠금 해제</button>
+    <form id="loginForm" class="login-form" novalidate autocomplete="off">
+      <label class="fld"><span>아이디</span>
+        <input id="loginUser" type="text" inputmode="latin" autocapitalize="off" spellcheck="false" placeholder="예: president" autocomplete="username">
+      </label>
+      <label class="fld"><span>비밀번호 / PIN</span>
+        <input id="loginPass" type="password" inputmode="numeric" placeholder="비밀번호 또는 PIN" autocomplete="current-password">
+      </label>
+      <p id="loginErr" class="field-err" role="alert" hidden></p>
+      <button id="btnLogin" type="submit" class="btn navy wide">로그인</button>
     </form>
-    <p class="lock-foot">🔒 아동 사진과 개인 정보는 PIN 잠금 뒤에 안전하게 보관됩니다.</p>
+
+    <div id="bioLoginWrap" class="bio-wrap" hidden>
+      <p class="bio-or"><span>또는</span></p>
+      <button id="btnBioLogin" type="button" class="btn ghost wide">이 기기 얼굴 인식으로 열기</button>
+      <p id="bioLoginMsg" class="field-err" hidden></p>
+    </div>
+
+    <p class="login-hint">초기 비밀번호 · 회장 <b>2027</b> / 회계 <b>2028</b> / 담당 관리자 <b>2029</b><br>로그인 후 <b>관리자 설정 → 내 계정</b>에서 변경하세요.</p>
   </div>
 </section>
 
-<!-- ═══════════ 관리 앱 ═══════════ -->
+<!-- ═══════════ 앱 껍데기 ═══════════ -->
 <div id="app" class="app" hidden>
-  <header class="topbar">
-    <div class="brand">
-      <img class="brand-logo" src="icons/icon-192.png" width="42" height="42" alt="">
-      <div class="brand-text">
-        <p class="brand-eyebrow">성애원 아동자치회 · 한국컴패션</p>
-        <h1 class="brand-title">성애원 컴패션 관리</h1>
-      </div>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
+
+  <aside id="sidebar" class="sidebar" aria-label="주 메뉴">
+    <div class="side-brand">
+      <img src="icons/icon-192.png" width="36" height="36" alt="">
+      <div><b>성애원 컴패션</b><span>후원금 관리 시스템</span></div>
     </div>
-    <div class="topbar-right">
-      <span id="syncChip" class="sync-chip" title="다른 기기와 자동 동기화 상태">
-        <i class="sync-dot"></i><span id="syncChipTxt">동기화됨</span>
-      </span>
-      <button id="btnRefresh" class="btn ghost icon-btn" type="button" title="지금 새로고침" aria-label="지금 새로고침">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg>
+    <nav class="side-nav">
+      <button type="button" data-page="dashboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/></svg>
+        <span>대시보드</span>
       </button>
-      <button id="btnLock" class="btn ghost lock-btn-top" type="button">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>
-        잠금
+      <button type="button" data-page="children">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17.5" cy="9.5" r="2.3"/><path d="M16.5 14.8c2.8.2 4.5 2.1 4.5 4.7"/></svg>
+        <span>아동 개인 정보 관리</span>
       </button>
+      <button type="button" data-page="sheet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 4v17M13 4v17"/><path d="M15.5 15l1.7 1.7 3-3.4"/></svg>
+        <span>컴패션 후원금 확인표</span>
+      </button>
+      <button type="button" data-page="payments">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="13" rx="2.2"/><path d="M2.5 10.5h19"/><path d="M6 15.5h4"/></svg>
+        <span>후원금 수납 내역</span>
+      </button>
+      <button type="button" data-page="stats">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4"/><path d="M4 20h16"/><rect x="7.5" y="12" width="3" height="5"/><rect x="12.5" y="8" width="3" height="9"/><rect x="17.5" y="5" width="3" height="12"/></svg>
+        <span>월별 통계</span>
+      </button>
+      <button type="button" data-page="archive">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/></svg>
+        <span>연도별 자료 관리</span>
+      </button>
+      <button type="button" data-page="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/></svg>
+        <span>관리자 설정</span>
+      </button>
+    </nav>
+    <div class="side-foot">
+      <div class="side-user">
+        <span class="avatar" id="sideAvatar">관</span>
+        <div><b id="sideUserName">—</b><span id="sideUserRole">—</span></div>
+      </div>
+      <button type="button" id="btnLogout" class="side-logout">로그아웃</button>
     </div>
-  </header>
+  </aside>
 
-  <nav class="tabs" id="mainTabs" role="tablist" aria-label="주 메뉴">
-    <button class="tab is-active" data-tab="sheet" role="tab" aria-selected="true" type="button">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8.5h8M8 12h8M8 15.5h5"/></svg>
-      <span>확인표</span>
-    </button>
-    <button class="tab" data-tab="children" role="tab" aria-selected="false" type="button">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.6-3.6 3.4-5.6 7.2-5.6s6.6 2 7.2 5.6"/></svg>
-      <span>아동 개인 정보</span>
-    </button>
-    <button class="tab" data-tab="settings" role="tab" aria-selected="false" type="button">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2.1-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2.1 1.2l-2.3-.9-2 3.4 2 1.5A7 7 0 0 0 5 12a7 7 0 0 0 .1 1.2l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2.1 1.2L10 21h4l.5-2.6a7 7 0 0 0 2.1-1.2l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>
-      <span>설정</span>
-    </button>
-  </nav>
-
-  <main class="main">
-
-    <!-- ───── 탭 1: 확인표 ───── -->
-    <section id="tab-sheet" class="tab-panel is-active" role="tabpanel">
-      <div class="sheet-toolbar">
-        <div class="year-tabs" id="yearTabs" role="tablist" aria-label="연도"></div>
-        <div class="sheet-actions">
-          <div class="seg-view" id="viewToggle" role="group" aria-label="보기 방식">
-            <button type="button" data-view="table">표 보기</button>
-            <button type="button" data-view="card">카드 보기</button>
-          </div>
-          <button id="btnCsv" class="btn ghost" type="button">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4"/><path d="M5 19.5h14"/></svg>
-            CSV
-          </button>
-          <button id="btnPrintSheet" class="btn primary" type="button">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7.5" rx="2"/><path d="M7 14h10v6H7z"/></svg>
-            A4 인쇄 / PDF
-          </button>
-        </div>
+  <div class="main">
+    <header class="topbar">
+      <button type="button" id="btnMenu" class="menu-btn" aria-label="메뉴 열기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <h1 id="pageTitle">대시보드</h1>
+      <div class="topbar-right">
+        <span id="syncChip" class="sync-chip">불러오는 중…</span>
+        <button type="button" id="btnRefresh" class="btn ghost small">새로고침</button>
+        <button type="button" id="btnLogoutTop" class="btn ghost small top-logout">로그아웃</button>
       </div>
-      <div id="sheetPaper" class="paper"></div>
-    </section>
+    </header>
 
-    <!-- ───── 탭 2: 아동 개인 정보 ───── -->
-    <section id="tab-children" class="tab-panel" role="tabpanel" hidden>
-      <div class="children-head">
-        <div>
-          <h2 class="panel-title">아동 개인 정보</h2>
-          <p id="childrenSummary" class="muted"></p>
-        </div>
-        <button id="btnAddChild" class="btn primary" type="button">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-          아동 등록
-        </button>
-      </div>
-      <div class="children-tools">
-        <div class="search-wrap">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
-          <input id="childSearch" class="search-input" type="search" placeholder="이름 · 아동번호 · 국가 검색" autocomplete="off">
-        </div>
-        <div class="filter-chips" id="childFilters" role="group" aria-label="상태 필터">
-          <button type="button" data-f="전체" class="is-active">전체</button>
-          <button type="button" data-f="후원중">후원중</button>
-          <button type="button" data-f="종료">종료</button>
-        </div>
-      </div>
-      <div id="childGrid" class="child-grid"></div>
-      <div id="childEmpty" class="empty" hidden>
-        <div class="empty-ico" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5s-7-4.4-7-9.7A4 4 0 0 1 12 8a4 4 0 0 1 7 2.8c0 5.3-7 9.7-7 9.7z"/></svg>
-        </div>
-        <h3 id="childEmptyTitle">등록된 아동이 없습니다</h3>
-        <p id="childEmptySub" class="muted">오른쪽 위 ‘아동 등록’ 버튼을 눌러 첫 아동을 등록해 주세요.</p>
-        <button id="btnAddChild2" class="btn primary" type="button">+ 아동 등록</button>
-      </div>
-      <p class="privacy-note">🔒 아동 사진과 정보는 관리자 PIN 으로만 열람할 수 있고, 공개 주소로는 접근할 수 없습니다.</p>
-    </section>
-
-    <!-- ───── 탭 3: 설정 ───── -->
-    <section id="tab-settings" class="tab-panel" role="tabpanel" hidden>
-      <div class="settings-grid">
-
-        <section class="set-card">
-          <h2 class="set-title">기본 정보</h2>
-          <p class="set-hint">확인표 위쪽에 표시되는 기관·기부자 정보입니다. 바꾸면 바로 저장됩니다.</p>
-          <label class="field"><span>기관명</span><input id="setOrg" type="text" maxlength="80" autocomplete="off"></label>
-          <label class="field"><span>기부자명</span><input id="setDonor" type="text" maxlength="120" autocomplete="off"></label>
-          <label class="field"><span>매월 기부금 (원)</span><input id="setGoal" type="number" min="0" step="1000" inputmode="numeric"></label>
-          <p class="set-hint" id="setGoalHint">연간 목표: 매월 기부금 × 12</p>
-        </section>
-
-        <section class="set-card">
-          <h2 class="set-title">동 목록</h2>
-          <p class="set-hint">확인표의 열 이름입니다. 이름을 바꾸고 Enter 를 누르면 기존 기록도 새 이름으로 옮겨집니다.</p>
-          <ul id="setBuildings" class="edit-list"></ul>
-          <div class="add-row">
-            <input id="newBuilding" type="text" maxlength="20" placeholder="예: G동" autocomplete="off">
-            <button id="btnAddBuilding" class="btn ghost" type="button">+ 동 추가</button>
+    <main class="content">
+      <!-- 1. 대시보드 -->
+      <section id="page-dashboard" class="page" hidden>
+        <div class="page-head">
+          <div><h2>대시보드</h2><p class="page-sub">월별 후원 현황과 납부 상태를 한 눈에 확인합니다.</p></div>
+          <div class="page-tools">
+            <select id="dashYear" class="sel" aria-label="기준 연도"></select>
+            <select id="dashMonth" class="sel" aria-label="기준 월"></select>
           </div>
-        </section>
-
-        <section class="set-card">
-          <h2 class="set-title">금액 선택지</h2>
-          <p class="set-hint">금액 드롭다운에 나오는 금액입니다. 0원은 ‘선택 안 함’으로 표시됩니다.</p>
-          <div id="setAmounts" class="chip-edit"></div>
-          <div class="add-row">
-            <input id="newAmount" type="number" min="0" step="1000" placeholder="예: 70000" inputmode="numeric">
-            <button id="btnAddAmount" class="btn ghost" type="button">+ 금액 추가</button>
+        </div>
+        <div id="dashKpis" class="kpi-grid"></div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>월별 후원 현황</h3><div class="legend"><span class="lg goal">목표</span><span class="lg act">실제 납부</span></div></div>
+            <div id="dashChart" class="chart-box"></div>
           </div>
-        </section>
-
-        <section class="set-card">
-          <h2 class="set-title">연도 관리</h2>
-          <p class="set-hint">확인표 상단에 나타나는 연도입니다. 목록에서 빼도 입력한 기록은 남아 있습니다.</p>
-          <div id="setYears" class="chip-edit"></div>
-          <div class="add-row">
-            <input id="newYear" type="number" min="2000" max="2100" placeholder="예: 2028" inputmode="numeric">
-            <button id="btnAddYear" class="btn ghost" type="button">+ 연도 추가</button>
+          <div class="card">
+            <div class="card-head"><h3>수납 상태 요약</h3><span id="dashSummarySub" class="muted small"></span></div>
+            <div id="dashStatusBar"></div>
+            <div id="dashMonthSummary" class="table-wrap"></div>
           </div>
-        </section>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>미납 · 미확인 아동</h3><span id="dashOpenSub" class="muted small"></span></div>
+          <div id="dashOpenList"></div>
+        </div>
+      </section>
 
-        <section class="set-card">
-          <h2 class="set-title">관리자 PIN 변경</h2>
-          <p class="set-hint">숫자 4~8자리. 변경하면 다른 기기에서는 새 PIN 으로 다시 들어와야 합니다.</p>
-          <label class="field"><span>현재 PIN</span><input id="curPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
-          <label class="field"><span>새 PIN</span><input id="newPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
-          <label class="field"><span>새 PIN 확인</span><input id="newPin2" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>
-          <p id="pinChangeMsg" class="set-msg" hidden></p>
-          <button id="btnChangePin" class="btn primary" type="button">PIN 변경</button>
-        </section>
+      <!-- 2. 아동 개인 정보 관리 -->
+      <section id="page-children" class="page" hidden>
+        <div class="page-head">
+          <div><h2>아동 개인 정보 관리</h2><p class="page-sub">컴패션 후원 아동의 기본 정보와 개인별 월 후원금을 관리합니다.</p></div>
+          <div class="page-tools">
+            <button type="button" id="btnAddChild" class="btn navy">+ 아동 추가</button>
+          </div>
+        </div>
+        <div id="childrenLocked" class="card locked-card" hidden></div>
+        <div id="childrenMain">
+          <div class="toolbar">
+            <input id="childSearch" type="search" class="inp" placeholder="아동 이름 검색" aria-label="아동 이름 검색">
+            <select id="childBuildingFilter" class="sel" aria-label="동별 필터"></select>
+            <select id="childStatusFilter" class="sel" aria-label="참여 상태 필터"></select>
+            <span id="childCount" class="muted small"></span>
+          </div>
+          <div id="childrenGrid" class="child-grid"></div>
+        </div>
+      </section>
 
-        <section class="set-card">
-          <h2 class="set-title">이 기기 얼굴 인식</h2>
-          <p id="bioDesc" class="set-hint"></p>
-          <p id="bioMsg" class="set-msg" hidden></p>
+      <!-- 3. 컴패션 후원금 확인표 -->
+      <section id="page-sheet" class="page" hidden>
+        <div class="page-head">
+          <div><h2>컴패션 후원금 확인표</h2><p class="page-sub">동별 월 납부 여부·금액·제출일자를 기록합니다. 합계는 실제 입력한 금액으로만 계산됩니다.</p></div>
+          <div class="page-tools">
+            <select id="sheetYearSel" class="sel" aria-label="연도"></select>
+            <button type="button" id="btnSheetView" class="btn ghost">카드 보기</button>
+            <label class="switch"><input type="checkbox" id="chkPayRef"><span>아동별 수납 합계 참고</span></label>
+            <button type="button" id="btnSheetSnapshot" class="btn ghost">월별 자료 저장</button>
+            <button type="button" id="btnSheetPrint" class="btn navy">A4 인쇄 / PDF</button>
+          </div>
+        </div>
+        <div id="sheetPaper" class="paper"></div>
+      </section>
+
+      <!-- 4. 후원금 수납 내역 -->
+      <section id="page-payments" class="page" hidden>
+        <div class="page-head">
+          <div><h2>후원금 수납 내역</h2><p class="page-sub">참여 아동별 월 수납 내역을 기록합니다. 이미 저장된 과거 월 기록은 규칙을 바꿔도 유지됩니다.</p></div>
+        </div>
+        <div class="toolbar">
+          <select id="payYear" class="sel" aria-label="연도"></select>
+          <select id="payMonth" class="sel" aria-label="월"></select>
+          <select id="payBuilding" class="sel" aria-label="소속 동"></select>
+          <select id="payStatus" class="sel" aria-label="납부 상태">
+            <option value="전체">전체 상태</option>
+            <option value="paid">납부 완료</option>
+            <option value="unpaid">미납</option>
+            <option value="unknown">미확인</option>
+          </select>
+          <input id="payQ" type="search" class="inp" placeholder="아동명 검색" aria-label="아동명 검색">
+          <label class="switch"><input type="checkbox" id="payOnlyOpen"><span>미납·미확인만</span></label>
+        </div>
+        <div id="paySummary" class="kpi-grid"></div>
+        <div id="payBulkBar" class="bulkbar" hidden></div>
+        <div class="card">
+          <div class="table-wrap"><table id="payTable" class="tbl"></table></div>
+          <p id="payHint" class="muted small"></p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>동별 집계 비교 (확인표 ↔ 아동 수납 내역)</h3></div>
+          <div class="table-wrap"><table id="payCompare" class="tbl"></table></div>
+        </div>
+      </section>
+
+      <!-- 5. 월별 통계 -->
+      <section id="page-stats" class="page" hidden>
+        <div class="page-head">
+          <div><h2>월별 통계</h2><p class="page-sub">후원금 현황을 자동 집계합니다.</p></div>
+          <div class="page-tools">
+            <select id="statsYear" class="sel" aria-label="연도"></select>
+          </div>
+        </div>
+        <div id="statsKpis" class="kpi-grid"></div>
+        <div class="card">
+          <div class="card-head"><h3 id="statsMonthTitle">월별 후원 통계</h3></div>
+          <div class="table-wrap"><table id="statsMonthTable" class="tbl"></table></div>
+        </div>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><h3>동별 후원금 합계</h3></div>
+            <div id="statsBuildingChart" class="chart-box"></div>
+            <div class="table-wrap"><table id="statsBuildingTable" class="tbl"></table></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>월별 목표 vs 실제 납부</h3></div>
+            <div id="statsCompareChart" class="chart-box"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>아동별 후원금 합계</h3></div>
+          <div class="table-wrap"><table id="statsChildTable" class="tbl"></table></div>
+        </div>
+      </section>
+
+      <!-- 6. 연도별 자료 관리 -->
+      <section id="page-archive" class="page" hidden>
+        <div class="page-head">
+          <div><h2>연도별 자료 관리</h2><p class="page-sub">엑셀·CSV·PDF 내보내기, 월별 자료 저장, 납부 기록 검색, 데이터 백업·복원을 합니다.</p></div>
+          <div class="page-tools">
+            <select id="archYear" class="sel" aria-label="연도"></select>
+          </div>
+        </div>
+        <div id="archSummary" class="kpi-grid"></div>
+        <div class="card">
+          <div class="card-head"><h3>내보내기 · 출력</h3></div>
           <div class="btn-row">
-            <button id="btnBioRegister" class="btn ghost" type="button">이 기기 등록</button>
-            <button id="btnBioRemove" class="btn ghost" type="button" hidden>등록 해제</button>
+            <button type="button" id="btnExportXlsx" class="btn navy">엑셀(.xlsx) 다운로드</button>
+            <button type="button" id="btnExportCsvSheet" class="btn ghost">확인표 CSV</button>
+            <button type="button" id="btnExportCsvPay" class="btn ghost">수납내역 CSV</button>
+            <button type="button" id="btnPrintSheet" class="btn ghost">PDF 확인표 출력 (A4)</button>
+            <button type="button" id="btnPrintStats" class="btn ghost">아동 통계 인쇄 (A4)</button>
+            <button type="button" id="btnArchSnapshot" class="btn ghost">월별 자료 저장</button>
           </div>
-        </section>
+          <p class="hint">엑셀 파일은 <b>확인표 · 수납내역 · 통계(아동명단 포함)</b> 3개 시트로 저장됩니다.</p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>월별 자료 저장 이력</h3></div>
+          <div id="archSnapshots" class="table-wrap"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>납부 기록 검색</h3></div>
+          <div class="toolbar">
+            <input id="asName" class="inp" type="search" placeholder="아동명">
+            <select id="asBuilding" class="sel" aria-label="동"></select>
+            <input id="asMin" class="inp sm" type="number" placeholder="금액 이상" min="0">
+            <input id="asMax" class="inp sm" type="number" placeholder="금액 이하" min="0">
+            <label class="fld-inline">기간 <input id="asFrom" type="month" class="inp sm"> ~ <input id="asTo" type="month" class="inp sm"></label>
+            <button type="button" id="btnArchSearch" class="btn navy">검색</button>
+            <button type="button" id="btnArchSearchReset" class="btn ghost">초기화</button>
+          </div>
+          <p id="asCount" class="muted small"></p>
+          <div class="table-wrap"><table id="asTable" class="tbl"></table></div>
+        </div>
+        <div class="card" id="archBackupCard">
+          <div class="card-head"><h3>데이터 백업 및 복원</h3></div>
+          <div id="archBackupArea"></div>
+        </div>
+      </section>
 
-        <section class="set-card">
-          <h2 class="set-title">동기화 상태</h2>
-          <p class="set-hint">다른 기기에서 바꾼 내용은 약 15초 안에 자동으로 반영됩니다.</p>
-          <div class="sync-box"><span>마지막 동기화</span><b id="setLastSync">—</b></div>
-          <div class="sync-box"><span>저장 대기</span><b id="setPending">0건</b></div>
+      <!-- 7. 관리자 설정 -->
+      <section id="page-settings" class="page" hidden>
+        <div class="page-head">
+          <div><h2>관리자 설정</h2><p class="page-sub">기관 정보, 후원금 금액 규칙, 동·연도, 관리자 계정과 권한을 관리합니다.</p></div>
+        </div>
+        <div id="settingsReadOnlyNote" class="notice" hidden></div>
+
+        <div class="card">
+          <div class="card-head"><h3>기본 정보</h3></div>
+          <div class="form-grid">
+            <label class="fld"><span>기관명</span><input id="setOrg" type="text" maxlength="120"></label>
+            <label class="fld"><span>기부자명</span><input id="setDonor" type="text" maxlength="120"></label>
+            <label class="fld"><span>관리기관</span><input id="setManager" type="text" maxlength="120"></label>
+          </div>
+          <div class="card-foot"><button type="button" id="btnSaveBasic" class="btn navy">기본 정보 저장</button></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>전체 월별 기본 후원금 목표</h3></div>
+          <div id="goalGrid" class="goal-grid"></div>
+          <p class="hint">기본값: 1~8월 45,000원 / 9~12월 50,000원. 월별로 직접 수정할 수 있으며, 개인별 월 후원금을 입력한 아동은 그 금액이 우선 적용됩니다.</p>
+          <div class="card-foot"><button type="button" id="btnSaveGoals" class="btn navy">월별 목표 저장</button></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>학년별 금액 규칙</h3></div>
+          <p class="hint">예: <b>초4(4학년)</b> 아동은 <b>10월부터 1,000원 → 2,000원</b>. 변경 시작 월 전에는 ‘변경 전 금액’, 시작 월부터 ‘변경 후 금액’이 적용됩니다. 이미 저장된 과거 월 납부 기록은 바뀌지 않습니다.</p>
+          <div id="gradeRulesList"></div>
           <div class="btn-row">
-            <button id="btnRefreshNow" class="btn ghost" type="button">지금 새로고침</button>
-            <button id="btnLock2" class="btn ghost" type="button">잠금</button>
+            <button type="button" id="btnAddGradeRule" class="btn ghost">+ 규칙 추가</button>
+            <button type="button" id="btnSaveGradeRules" class="btn navy">규칙 저장</button>
           </div>
-        </section>
+        </div>
 
-      </div>
-    </section>
+        <div class="card">
+          <div class="card-head"><h3>금액 선택지 (확인표 드롭다운)</h3></div>
+          <div id="amountOptionsList" class="chip-list"></div>
+          <div class="inline-add">
+            <input id="newAmountOption" type="number" class="inp sm" placeholder="금액(원)" min="0">
+            <button type="button" id="btnAddAmountOption" class="btn ghost">선택지 추가</button>
+            <button type="button" id="btnSaveAmountOptions" class="btn navy">선택지 저장</button>
+          </div>
+        </div>
 
-  </main>
+        <div class="card">
+          <div class="card-head"><h3>동 이름 관리</h3></div>
+          <div id="buildingsList"></div>
+          <div class="inline-add">
+            <input id="newBuildingName" class="inp sm" placeholder="예: G동" maxlength="30">
+            <button type="button" id="btnAddBuilding" class="btn ghost">동 추가</button>
+          </div>
+          <p class="hint">이름을 바꾸면 기존 확인표 기록과 아동의 소속 동도 함께 옮겨집니다.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>연도 관리</h3></div>
+          <div id="yearsList" class="chip-list"></div>
+          <div class="inline-add">
+            <input id="newYear" type="number" class="inp sm" placeholder="예: 2028" min="2000" max="2100">
+            <button type="button" id="btnAddYear" class="btn ghost">연도 추가</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>관리자 계정 및 권한 관리</h3></div>
+          <div id="usersLockedNote" class="notice" hidden></div>
+          <div id="usersArea">
+            <label class="switch big"><input type="checkbox" id="chkStaffView"><span>담당 관리자에게 아동 개인정보 열람 허용</span></label>
+            <p class="hint">꺼져 있으면 담당 관리자 계정은 ‘아동 개인 정보 관리’ 화면과 아동별 상세 정보·사진을 볼 수 없습니다. (서버 RPC에서도 차단)</p>
+            <div class="table-wrap"><table id="usersTable" class="tbl"></table></div>
+            <div class="card-foot"><button type="button" id="btnAddUser" class="btn ghost">+ 계정 추가</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h3>내 계정</h3></div>
+          <div id="meInfo" class="me-info"></div>
+          <div class="form-grid">
+            <label class="fld"><span>현재 비밀번호</span><input id="myOldPw" type="password" autocomplete="current-password"></label>
+            <label class="fld"><span>새 비밀번호 / PIN</span><input id="myNewPw" type="password" autocomplete="new-password"></label>
+            <label class="fld"><span>새 비밀번호 확인</span><input id="myNewPw2" type="password" autocomplete="new-password"></label>
+          </div>
+          <div class="card-foot"><button type="button" id="btnChangeMyPw" class="btn navy">비밀번호 변경</button></div>
+          <div id="bioArea" class="bio-area"></div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="qtabs" aria-label="빠른 메뉴">
+      <button type="button" data-page="dashboard"><span>대시보드</span></button>
+      <button type="button" data-page="sheet"><span>확인표</span></button>
+      <button type="button" data-page="payments"><span>수납 내역</span></button>
+      <button type="button" data-page="stats"><span>통계</span></button>
+      <button type="button" id="btnMore"><span>메뉴</span></button>
+    </nav>
+  </div>
 </div>
 
-<!-- 모달 · 토스트 -->
 <div id="modalRoot" class="modal-root" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-<div id="childPrint" class="child-print" aria-hidden="true"></div>
+<div id="printArea" aria-hidden="true"></div>
 
-<script src="app.js?v=20261229b"></script>
+<script src="js/core.js?v=20261229c"></script>
+<script src="js/print.js?v=20261229c"></script>
+<script src="js/dashboard.js?v=20261229c"></script>
+<script src="js/children.js?v=20261229c"></script>
+<script src="js/sheet.js?v=20261229c"></script>
+<script src="js/payments.js?v=20261229c"></script>
+<script src="js/stats.js?v=20261229c"></script>
+<script src="js/archive.js?v=20261229c"></script>
+<script src="js/settings.js?v=20261229c"></script>
+<script src="js/main.js?v=20261229c"></script>
 </body>
 </html>

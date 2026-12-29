@@ -1,13 +1,24 @@
-/* 성애원 컴패션 관리 · 서비스 워커 (앱 껍데기만 캐시, 데이터는 항상 네트워크) */
-const CACHE = 'compassion-20261229b';
+/* 성애원 컴패션 후원금 관리 시스템 · 서비스 워커 (앱 껍데기만 캐시, 데이터는 항상 네트워크) */
+const CACHE = 'compassion-20261229c';
+const V = '20261229c';
 const CORE = [
   './',
   './index.html',
-  './styles.css?v=20261229b',
-  './config.js?v=20261229b',
-  './app.js?v=20261229b',
+  './styles.css?v=' + V,
+  './config.js?v=' + V,
   './vendor/supabase-js.min.js',
-  './manifest.webmanifest?v=20261229b',
+  './vendor/xlsx.full.min.js',
+  './js/core.js?v=' + V,
+  './js/print.js?v=' + V,
+  './js/dashboard.js?v=' + V,
+  './js/children.js?v=' + V,
+  './js/sheet.js?v=' + V,
+  './js/payments.js?v=' + V,
+  './js/stats.js?v=' + V,
+  './js/archive.js?v=' + V,
+  './js/settings.js?v=' + V,
+  './js/main.js?v=' + V,
+  './manifest.webmanifest?v=' + V,
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
