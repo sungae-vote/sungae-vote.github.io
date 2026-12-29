@@ -1,14 +1,14 @@
 {
-  "name": "성애원 컴패션 후원금 관리 시스템",
-  "short_name": "컴패션 후원금",
-  "description": "성애원 아동자치회 컴패션 후원금 관리 — 대시보드, 아동 개인 정보, 확인표, 수납 내역, 월별 통계, 연도별 자료, 관리자 설정",
+  "name": "성애원 컴패션 관리",
+  "short_name": "컴패션 관리",
+  "description": "성애원 아동자치회 컴패션 비 확인표 · 후원 아동 개인 정보 관리",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f7fb",
-  "theme_color": "#0f2544",
+  "background_color": "#eef4fd",
+  "theme_color": "#2563eb",
   "icons": [
     {
       "src": "icons/icon-192.png",
