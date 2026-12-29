@@ -15,9 +15,9 @@
   function buildSheetPrintHtml(year) {
     var s = S.settings || {};
     var blds = s.buildings || [];
-    var colW = blds.length ? ((100 - 8.4 - 9 - 13) / blds.length) : 12;
-    var cg = '<colgroup><col style="width:8.4%">' + blds.map(function () { return '<col style="width:' + colW.toFixed(3) + '%">'; }).join("") +
-      '<col style="width:9%"><col style="width:13%"></colgroup>';
+    var colW = blds.length ? ((100 - 8 - 11 - 12) / blds.length) : 12;
+    var cg = '<colgroup><col style="width:8%">' + blds.map(function () { return '<col style="width:' + colW.toFixed(3) + '%">'; }).join("") +
+      '<col style="width:11%"><col style="width:12%"></colgroup>';
 
     var thead = "<thead><tr><th>월</th>" + blds.map(function (b) { return "<th>" + esc(b) + "</th>"; }).join("") + "<th>합계</th><th>제출일자</th></tr></thead>";
 
